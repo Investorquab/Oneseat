@@ -4,10 +4,24 @@ Everything that must happen to turn the tested testnet build into a scored mainn
 **🔑 you** need your wallet, passport or accounts and can't be automated.
 
 ## 0. Before anything - the attribution tag
-**🔑 you** Enroll the project on [loops.house](https://www.loops.house/agents-open-for-business). You are
-issued an **ERC-8021 attribution code** (`celo_...`) the moment you enroll. Set it as `ATTRIBUTION_CODE`
-in `backend/.env` **before the first transaction** - a transaction sent without it can never be credited.
-Also set `GITHUB_REPO=Investorquab/Oneseat` so the backend asserts the code matches at startup.
+**🔑 you** Your loops.house entry already has an **ERC-8021 attribution code**: **`celo_f5886810da35`**.
+Set it in `backend/.env`:
+
+```
+ATTRIBUTION_CODE=celo_f5886810da35
+```
+
+Leave `GITHUB_REPO` **unset** - this code is an entry-level code assigned by loops.house, not derived from
+a repo slug (it matches neither `Investorquab/Oneseat` nor `Investorquab/billleash`), so the repo
+assertion would only produce a noisy warning.
+
+> **Important - repoint your entry.** This code came from your entry that was for **BillLeash**, which you
+> are not continuing. On loops.house, point this entry's **repository to
+> `github.com/Investorquab/Oneseat`** and set its **Agent wallet** to your OneSeat operator/agent wallet,
+> so judging looks at the right project. The tag stays `celo_f5886810da35`.
+
+The tag must be on every transaction you want counted, set **before the first transaction** - one sent
+without it can never be credited. OneSeat applies it automatically to every operator write.
 
 ## 1. Register the OneSeat Self Agent ID (required)
 **🔑 you** Install the Self app, then register the agent on **mainnet** with a real passport:
