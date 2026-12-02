@@ -1,0 +1,34 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Build output
+dist/
+build/
+artifacts/
+cache/
+typechain-types/
+coverage/
+*.tsbuildinfo
+
+# Env & secrets (never commit)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Local data
+*.sqlite
+*.sqlite3
+*.db
+data/
+
+# Hackathon private working files (never enters git)
+private/
+
+# OS / editor
+.DS_Store
+*.log
+.idea/
+.vscode/
