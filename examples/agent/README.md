@@ -5,7 +5,7 @@ the OneSeat API to join, enter a giveaway, or vote. This is what a judge or a fr
 
 ## 1. Register a Self Agent ID (one-time)
 
-Testnet (no real passport — uses a mock passport in the Self app):
+Testnet (no real passport - uses a mock passport in the Self app):
 
 ```bash
 npm install -g @selfxyz/agent-sdk
@@ -33,13 +33,13 @@ pnpm agent vote 1 0          # vote option 0 in poll #1
 ## The rejection demo
 
 Run `pnpm agent join` with a key that is **not** registered as a Self Agent ID (any random key). The
-backend answers **401** — an unverified agent is turned away at the door. Then register, and the same
+backend answers **401** - an unverified agent is turned away at the door. Then register, and the same
 command succeeds. That contrast is the heart of the Self Agent ID track.
 
 ## "Two agents, one person, one seat"
 
 Register a **second** agent under the **same passport** (same human). Join with both. The second one is
-recognised as the same person — it shares the one seat and cannot enter or vote twice.
+recognised as the same person - it shares the one seat and cannot enter or vote twice.
 
 ## Live x402 payment (mainnet submission)
 

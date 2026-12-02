@@ -1,7 +1,7 @@
 import { keccak256, encodeAbiParameters } from "viem";
 
 /**
- * Recompute a giveaway's winners from the fixed entrant set and the on-chain seed — the exact algorithm
+ * Recompute a giveaway's winners from the fixed entrant set and the on-chain seed - the exact algorithm
  * the contract runs. If this matches the Resolved event's winners, the draw was fair and un-rolled.
  */
 export function recomputeWinners(
@@ -10,10 +10,10 @@ export function recomputeWinners(
   rule: number,
   winnerCount: number
 ): string[] {
-  if (rule === 2) return [...entrants]; // SplitEqually — everyone
+  if (rule === 2) return [...entrants]; // SplitEqually - everyone
   const count = Math.min(winnerCount, entrants.length);
   if (rule === 0) return entrants.slice(0, count); // FirstN
-  // Random — partial Fisher-Yates seeded by the block hash.
+  // Random - partial Fisher-Yates seeded by the block hash.
   const arr = [...entrants];
   const winners: string[] = [];
   for (let i = 0; i < count; i++) {

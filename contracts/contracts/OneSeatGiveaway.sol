@@ -8,7 +8,7 @@ import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol
 
 /// @title OneSeatGiveaway
 /// @notice Locks a host's stablecoin reward and pays it to winners under a rule the host picks,
-///         where **each real person counts once** — enforced by the Self Agent ID human nullifier,
+///         where **each real person counts once** - enforced by the Self Agent ID human nullifier,
 ///         not by wallet. Nobody, not even the host or OneSeat, can withdraw the funds early or
 ///         re-roll the draw.
 ///
@@ -22,7 +22,7 @@ import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol
 ///      - Every paid winner is re-checked as a verified, human-backed agent at payout.
 ///      - Random draws seed from a FUTURE block hash (`drawBlock`); the entrant set is fixed
 ///        before that block exists, so the result is recomputable by anyone and cannot be
-///        re-rolled. (Honest caveat: a block producer can influence a single block hash — standard
+///        re-rolled. (Honest caveat: a block producer can influence a single block hash - standard
 ///        for on-chain draws at this scale, not a VRF.)
 contract OneSeatGiveaway is SelfGated, ReentrancyGuard {
     using SafeERC20 for IERC20;
@@ -180,7 +180,7 @@ contract OneSeatGiveaway is SelfGated, ReentrancyGuard {
     }
 
     // ------------------------------------------------------------------------------------------
-    // Resolve (permissionless) — pick winners from the fixed entrant set and pay them
+    // Resolve (permissionless) - pick winners from the fixed entrant set and pay them
     // ------------------------------------------------------------------------------------------
 
     /// @notice Resolve a giveaway after its draw block. Anyone may call it (no trusted party).
@@ -190,7 +190,7 @@ contract OneSeatGiveaway is SelfGated, ReentrancyGuard {
         if (block.number <= g.drawBlock) revert TooEarly();
 
         // Seed from the draw block's hash. `blockhash` only covers the most recent 256 blocks, so
-        // a very late resolution (draw block older than that) falls back to a recent block hash —
+        // a very late resolution (draw block older than that) falls back to a recent block hash -
         // funds can never get stuck. Entrants were fixed before the draw block either way.
         bytes32 seed = blockhash(g.drawBlock);
         if (seed == bytes32(0)) {
@@ -262,7 +262,7 @@ contract OneSeatGiveaway is SelfGated, ReentrancyGuard {
             return winners;
         }
 
-        // Rule.Random — partial Fisher-Yates shuffle seeded by the block hash.
+        // Rule.Random - partial Fisher-Yates shuffle seeded by the block hash.
         winners = new address[](count);
         for (uint256 i = 0; i < count; i++) {
             uint256 j = i + (uint256(keccak256(abi.encode(seed, i))) % (len - i));

@@ -1,6 +1,6 @@
 import { parseAbi } from "viem";
 
-/** OneSeatGiveaway — enums (Rule/EntryMode/State) are uint8 on the wire. */
+/** OneSeatGiveaway - enums (Rule/EntryMode/State) are uint8 on the wire. */
 export const giveawayAbi = parseAbi([
   "function createGiveaway(address token, uint256 prize, uint32 winnerCount, uint8 rule, uint8 entryMode, uint64 drawBlock) returns (uint256)",
   "function enter(uint256 id)",

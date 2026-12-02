@@ -5,14 +5,14 @@ import { startWatcher } from "./watcher.js";
 import { resolveAttributionCode } from "./attribution.js";
 
 function banner() {
-  console.log("—".repeat(60));
-  console.log(`OneSeat backend — network: ${config.network} (chainId ${config.chainId})`);
+  console.log("-".repeat(60));
+  console.log(`OneSeat backend - network: ${config.network} (chainId ${config.chainId})`);
   console.log(`Self registry:   ${config.selfRegistry}`);
   console.log(`Giveaway:        ${config.giveawayAddress ?? "(not set)"}`);
   console.log(`Poll:            ${config.pollAddress ?? "(not set)"}`);
   console.log(`x402 join:       ${x402Live ? `LIVE → ${config.x402Facilitator}` : "DEV (no settlement; set X402_API_KEY + X402_PAY_TO)"}`);
-  console.log(`Attribution tag: ${resolveAttributionCode() ?? "(none — set ATTRIBUTION_CODE)"}`);
-  console.log("—".repeat(60));
+  console.log(`Attribution tag: ${resolveAttributionCode() ?? "(none - set ATTRIBUTION_CODE)"}`);
+  console.log("-".repeat(60));
 }
 
 async function main() {

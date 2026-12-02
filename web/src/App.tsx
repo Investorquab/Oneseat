@@ -60,7 +60,7 @@ function Home({ seats, onStart }: { seats: number | null; onStart: () => void })
       <h1>One verified person, one seat.</h1>
       <p className="lede">
         Fair giveaways and polls on Celo where fifty wallets collapse to a single seat. Each entrant proves
-        a real, unique person with <strong>Self Agent ID</strong> — so bots and multi-wallet farmers can't
+        a real, unique person with <strong>Self Agent ID</strong> - so bots and multi-wallet farmers can't
         sweep the prize or stuff the vote.
       </p>
       <div className="cards">
@@ -70,7 +70,7 @@ function Home({ seats, onStart }: { seats: number | null; onStart: () => void })
         </div>
         <div className="card">
           <h3>2 · Enter or vote</h3>
-          <p>Claim a giveaway or cast a vote — one per person, even across many wallets. Everything settles on Celo mainnet.</p>
+          <p>Claim a giveaway or cast a vote - one per person, even across many wallets. Everything settles on Celo mainnet.</p>
         </div>
         <div className="card">
           <h3>3 · Verify the draw</h3>
@@ -225,7 +225,7 @@ function Verify({ config }: { config: ApiConfig | null }) {
       {msg && <p className="warn">{msg}</p>}
       {result && (
         <div className={`verdict ${result.match ? "ok" : "bad"}`}>
-          <strong>{result.match ? "✅ Fair draw — recomputation matches the chain." : "❌ Mismatch!"}</strong>
+          <strong>{result.match ? "✅ Fair draw - recomputation matches the chain." : "❌ Mismatch!"}</strong>
           <p className="mono">seed {result.seed.slice(0, 18)}…</p>
           <p className="mono">winners: {result.winners.map(short).join(", ")}</p>
         </div>
@@ -283,7 +283,7 @@ function Host({ config }: { config: ApiConfig | null }) {
         chain: wallet.chain,
       });
       await pc.waitForTransactionReceipt({ hash: h2 });
-      setStatus(`✅ Giveaway created — tx ${short(h2)}`);
+      setStatus(`✅ Giveaway created - tx ${short(h2)}`);
     } catch (e: any) {
       setStatus(`⚠️ ${e.shortMessage || e.message || e}`);
     }
@@ -305,7 +305,7 @@ function Host({ config }: { config: ApiConfig | null }) {
         chain: wallet.chain,
       });
       await pc.waitForTransactionReceipt({ hash: h });
-      setStatus(`✅ Poll created — tx ${short(h)}`);
+      setStatus(`✅ Poll created - tx ${short(h)}`);
     } catch (e: any) {
       setStatus(`⚠️ ${e.shortMessage || e.message || e}`);
     }
@@ -340,7 +340,7 @@ function Host({ config }: { config: ApiConfig | null }) {
 
         <div className="form">
           <h3>New poll</h3>
-          <label>Options (2–32)<input value={options} onChange={(e) => setOptions(e.target.value)} /></label>
+          <label>Options (2-32)<input value={options} onChange={(e) => setOptions(e.target.value)} /></label>
           <label>Close in (blocks)<input value={closeIn} onChange={(e) => setCloseIn(e.target.value)} /></label>
           <button className="primary" disabled={!account} onClick={createPoll}>Create poll</button>
         </div>

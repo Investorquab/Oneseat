@@ -9,7 +9,7 @@ import { config, x402Live } from "./config.js";
  * The x402 "join" paywall for OneSeat.
  *
  * Mounted on POST /api/join AFTER the Self gate, so the flow is:
- *   - no Self Agent ID        -> 401 (rejected at the door — the demo rejection)
+ *   - no Self Agent ID        -> 401 (rejected at the door - the demo rejection)
  *   - verified but unpaid     -> 402 Payment Required (pay a tiny USDC fee to activate your seat)
  *   - verified AND paid       -> handler records the seat (one per human nullifier)
  *

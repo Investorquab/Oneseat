@@ -4,8 +4,8 @@ pragma solidity ^0.8.24;
 import {SelfGated} from "./SelfGated.sol";
 
 /// @title OneSeatPoll
-/// @notice One real person, one vote. Public on-chain tallies where each human — proven by Self
-///         Agent ID — counts exactly once, no matter how many wallets they hold.
+/// @notice One real person, one vote. Public on-chain tallies where each human - proven by Self
+///         Agent ID - counts exactly once, no matter how many wallets they hold.
 ///
 /// @dev Mirrors the giveaway's identity model without funds:
 ///      - On-chain voting (`vote`): a verified, human-backed agent votes directly; one vote per

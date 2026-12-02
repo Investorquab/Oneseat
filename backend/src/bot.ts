@@ -6,7 +6,7 @@ import * as service from "./service.js";
  * Telegram surface for OneSeat.
  *
  * Participant join/enter/vote require a Self Agent ID *signature*, which the agent/web client produces
- * (the agent holds the key) — so verification lives there. The bot is the host/announce/monitor surface:
+ * (the agent holds the key) - so verification lives there. The bot is the host/announce/monitor surface:
  * it shows live stats, giveaway and poll status, and points people to the verified web flow.
  */
 export function createBot(): Bot | undefined {
@@ -18,7 +18,7 @@ export function createBot(): Bot | undefined {
 
   bot.command("start", (ctx) =>
     ctx.reply(
-      "👤🪑 *OneSeat* — one verified person, one seat.\n\n" +
+      "👤🪑 *OneSeat* - one verified person, one seat.\n\n" +
         "Fair giveaways and polls on Celo where each real person counts once, proven by Self Agent ID.\n\n" +
         `Join and take part at ${config.publicUrl}\n\n` +
         "Commands: /giveaway <id>, /poll <id>, /stats, /help",
@@ -30,7 +30,7 @@ export function createBot(): Bot | undefined {
     ctx.reply(
       "To take part you need a Self Agent ID (one passport scan) and a seat.\n" +
         `1. Open ${config.publicUrl} and Join (one-time x402 activation).\n` +
-        "2. Enter a giveaway or vote in a poll — one per real person.\n\n" +
+        "2. Enter a giveaway or vote in a poll - one per real person.\n\n" +
         "Hosts: create a giveaway or poll from the web with your own wallet.\n" +
         "Status: /giveaway <id>, /poll <id>, /stats"
     )
@@ -38,7 +38,7 @@ export function createBot(): Bot | undefined {
 
   bot.command("stats", (ctx) => {
     const s = service.stats();
-    return ctx.reply(`OneSeat (${s.network}) — seats activated: ${s.seats}`);
+    return ctx.reply(`OneSeat (${s.network}) - seats activated: ${s.seats}`);
   });
 
   bot.command("giveaway", async (ctx) => {
@@ -49,7 +49,7 @@ export function createBot(): Bot | undefined {
       const rules = ["first N", "random", "split equally"];
       const states = ["open", "resolved", "cancelled"];
       await ctx.reply(
-        `🎁 Giveaway #${g.id}${g.title ? ` — ${g.title}` : ""}\n` +
+        `🎁 Giveaway #${g.id}${g.title ? ` - ${g.title}` : ""}\n` +
           `Prize: ${g.prize} (token ${g.token})\n` +
           `Rule: ${rules[g.rule] ?? g.rule}, winners: ${g.winnerCount}\n` +
           `Entrants: ${g.entrantCount} · State: ${states[g.state] ?? g.state}\n` +
@@ -69,7 +69,7 @@ export function createBot(): Bot | undefined {
         (label, i) => `  ${label}: ${p.tally[i] ?? 0}`
       );
       await ctx.reply(
-        `🗳️ Poll #${p.id}${p.question ? ` — ${p.question}` : ""}\n` +
+        `🗳️ Poll #${p.id}${p.question ? ` - ${p.question}` : ""}\n` +
           `${p.closed ? "closed" : "open"} · votes: ${p.totalVotes}\n` +
           lines.join("\n")
       );

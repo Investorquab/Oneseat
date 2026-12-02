@@ -8,7 +8,7 @@ import { EntryMode, GiveawayState, PollMode } from "./abi.js";
  *
  * The caller (API/bot) runs the Self gate first, so every participant action arrives with a verified
  * `nullifier` (the unique human) and `address` (the agent wallet). OneSeat's "one per person" rule is
- * keyed on the nullifier here and, independently, on-chain by the contracts — defence in depth.
+ * keyed on the nullifier here and, independently, on-chain by the contracts - defence in depth.
  */
 
 export interface ActingAgent {

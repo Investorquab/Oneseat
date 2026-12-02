@@ -29,7 +29,7 @@ export function warnUntagged(): void {
   if (warned) return;
   warned = true;
   console.warn(
-    "[attribution] No ATTRIBUTION_CODE/GITHUB_REPO set — transactions will be UNTAGGED and cannot be " +
+    "[attribution] No ATTRIBUTION_CODE/GITHUB_REPO set - transactions will be UNTAGGED and cannot be " +
       "credited. Set ATTRIBUTION_CODE from your loops.house enrollment before sending mainnet transactions."
   );
 }

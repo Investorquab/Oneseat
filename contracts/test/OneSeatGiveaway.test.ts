@@ -187,7 +187,7 @@ describe("OneSeatGiveaway", () => {
       await giveaway.connect(a1).enter(1);
       await giveaway.connect(b1).enter(1);
       await mine(drawBlock - (await ethers.provider.getBlockNumber()) + 1);
-      // d1 (a stranger) resolves it — no trusted party.
+      // d1 (a stranger) resolves it - no trusted party.
       await giveaway.connect(d1).resolve(1);
       expect(await token.balanceOf(await a1.getAddress())).to.equal(100n * UNIT);
       expect((await giveaway.getGiveaway(1)).state).to.equal(State.Resolved);

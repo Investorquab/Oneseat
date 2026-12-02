@@ -2,7 +2,7 @@
   "name": "oneseat",
   "version": "0.1.0",
   "private": true,
-  "description": "OneSeat — one verified person, one seat. Sybil-proof giveaways and polls on Celo, gated by Self Agent ID, with x402 payments.",
+  "description": "OneSeat - one verified person, one seat. Sybil-proof giveaways and polls on Celo, gated by Self Agent ID, with x402 payments.",
   "license": "MIT",
   "engines": {
     "node": ">=22"

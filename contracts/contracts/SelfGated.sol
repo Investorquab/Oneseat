@@ -8,7 +8,7 @@ import {ISelfAgentRegistry} from "./interfaces/ISelfAgentRegistry.sol";
 ///         Agent ID registry. OneSeat's giveaway and poll both inherit this so "one real person"
 ///         is enforced the same way everywhere.
 /// @dev The gate is: the address is a verified agent AND its human proof is fresh. The identity
-///      that counts is the HUMAN NULLIFIER, not the wallet — so two agents/wallets owned by the
+///      that counts is the HUMAN NULLIFIER, not the wallet - so two agents/wallets owned by the
 ///      same person collapse to one seat. This is the core difference from a per-wallet check.
 abstract contract SelfGated {
     /// @notice The Self Agent ID registry this deployment checks against. Immutable.

@@ -7,7 +7,7 @@ import { config } from "./config.js";
  *
  * IMPORTANT sybil nuance: the verifier's `sybilLimit(n)` rejects a human who has MORE than `n` agents,
  * and the on-chain registry already allows up to 10 agents per human on mainnet. We do NOT want to turn
- * people away for owning several agents — OneSeat enforces "one seat per person" itself, keyed on the
+ * people away for owning several agents - OneSeat enforces "one seat per person" itself, keyed on the
  * human nullifier. But the nullifier is only populated when the sybil check is *enabled* (not 0). So we
  * set a high limit: the check is on (nullifier is returned) yet it never actually rejects anyone.
  */
@@ -20,7 +20,7 @@ export const verifier = SelfAgentVerifier.create()
 
 /**
  * Express JSON parser that preserves the exact raw body bytes. The Self signature covers the raw body,
- * so `verifier.auth()` needs them unchanged — never a re-serialised parsed body.
+ * so `verifier.auth()` needs them unchanged - never a re-serialised parsed body.
  */
 export function rawBodyJson() {
   return express.json({

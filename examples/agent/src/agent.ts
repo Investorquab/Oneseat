@@ -8,7 +8,7 @@
  *   - vote   : vote in a poll:  vote <pollId> <optionIndex>
  *
  * The agent signs every request with its Self Agent ID private key via `agent.fetch()`. An agent that
- * is NOT registered is turned away by the backend with 401 — that is the intended "rejection" demo.
+ * is NOT registered is turned away by the backend with 401 - that is the intended "rejection" demo.
  *
  * Env:
  *   AGENT_PRIVATE_KEY  the agent's key (testnet: register with a mock passport; mainnet: a real one)
@@ -16,7 +16,7 @@
  *   NETWORK            "mainnet" | "testnet" (default testnet)
  *
  * Note on x402: when the backend runs with X402_API_KEY set, POST /api/join answers 402 Payment
- * Required. Paying it needs the agent to also sign an x402 stablecoin payment — see the README for the
+ * Required. Paying it needs the agent to also sign an x402 stablecoin payment - see the README for the
  * buyer wiring. In the backend's dev mode (no x402 key), join completes on the Self signature alone.
  */
 import { SelfAgent } from "@selfxyz/agent-sdk";

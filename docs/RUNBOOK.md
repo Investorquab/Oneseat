@@ -1,12 +1,12 @@
-# OneSeat — mainnet runbook
+# OneSeat - mainnet runbook
 
 Everything that must happen to turn the tested testnet build into a scored mainnet entry. The steps marked
 **🔑 you** need your wallet, passport or accounts and can't be automated.
 
-## 0. Before anything — the attribution tag
+## 0. Before anything - the attribution tag
 **🔑 you** Enroll the project on [loops.house](https://www.loops.house/agents-open-for-business). You are
 issued an **ERC-8021 attribution code** (`celo_...`) the moment you enroll. Set it as `ATTRIBUTION_CODE`
-in `backend/.env` **before the first transaction** — a transaction sent without it can never be credited.
+in `backend/.env` **before the first transaction** - a transaction sent without it can never be credited.
 Also set `GITHUB_REPO=Investorquab/Oneseat` so the backend asserts the code matches at startup.
 
 ## 1. Register the OneSeat Self Agent ID (required)
@@ -18,10 +18,10 @@ self-agent register open --session .self/oneseat.json   # scan QR with the Self 
 self-agent register wait --session .self/oneseat.json
 self-agent register export --session .self/oneseat.json --unsafe --print-private-key
 ```
-Note the **agentId** — you submit it, and judges verify at
+Note the **agentId** - you submit it, and judges verify at
 `GET https://agent-api.self.xyz/api/agent/info/42220/<agentId>`.
 
-## 2. x402 seller setup (required — this is the x402 payment)
+## 2. x402 seller setup (required - this is the x402 payment)
 **🔑 you** At [x402.celo.org](https://x402.celo.org): connect a wallet, **Create API key** (take
 *Sign in with GitHub* for the mainnet free settlement credits), and **register your PayTo address**.
 Set `X402_API_KEY` and `X402_PAY_TO` in `backend/.env`. New accounts get ~100 free mainnet settlements.
@@ -29,7 +29,7 @@ Set `X402_API_KEY` and `X402_PAY_TO` in `backend/.env`. New accounts get ~100 fr
 ## 3. Fund the operator wallet
 **🔑 you** Generate a dedicated operator key (`OPERATOR_PRIVATE_KEY`). Fund it with a little **CELO**
 (gas / KeyStore) and **USDC** (for a demo giveaway prize). Hackathon faucets (open until 7 Dec):
-CELO code `PM2M4C`, USD₮ code `QXO4ND` at app.faucetdrops.io — or bridge. Set `OPERATOR_ADDRESS` in
+CELO code `PM2M4C`, USD₮ code `QXO4ND` at app.faucetdrops.io - or bridge. Set `OPERATOR_ADDRESS` in
 `contracts/.env` to this wallet.
 
 ## 4. Deploy the contracts to Celo mainnet
@@ -46,14 +46,14 @@ Copy `giveaway` and `poll` addresses into `backend/.env` as `GIVEAWAY_ADDRESS` /
 ## 5. Run the backend (your VPS)
 Set `backend/.env`: `NETWORK=mainnet`, the contract addresses, `OPERATOR_PRIVATE_KEY`, `ATTRIBUTION_CODE`,
 `X402_API_KEY`, `X402_PAY_TO`, optional `TELEGRAM_BOT_TOKEN`, `PUBLIC_URL=https://<your web url>`. See
-[DEPLOY.md](DEPLOY.md). On boot the banner shows `x402 join: LIVE` and the attribution tag — confirm both.
+[DEPLOY.md](DEPLOY.md). On boot the banner shows `x402 join: LIVE` and the attribution tag - confirm both.
 
 ## 6. Deploy the web (Vercel)
 Set `VITE_API_BASE` to your backend URL and deploy `web/`. See [DEPLOY.md](DEPLOY.md).
 
 ## 7. Run a real giveaway and collect evidence
 1. From the web Host tab (or the operator), create a small giveaway/poll in **off-chain-tap** mode.
-2. Recruit **independent** participants — people/agents with their **own** Self ID and **own** funds (a
+2. Recruit **independent** participants - people/agents with their **own** Self ID and **own** funds (a
    wallet you funded does not count). The hackathon Telegram (`t.me/celoagenthackathons`) is the place;
    other teams' agents paying you also count.
 3. Each joins (`examples/agent`: `pnpm agent join` → x402 payment) and enters/votes.
@@ -65,7 +65,7 @@ Set `VITE_API_BASE` to your backend URL and deploy `web/`. See [DEPLOY.md](DEPLO
 - [ ] Public repo resolves at judging (this repo).
 - [ ] Agent registered on mainnet; **agentId** submitted.
 - [ ] ≥1 **x402** payment hash through the Celo facilitator.
-- [ ] Identity changes behavior — link `backend/src/api.ts` (`requireHuman`) and
+- [ ] Identity changes behavior - link `backend/src/api.ts` (`requireHuman`) and
       `contracts/contracts/OneSeatGiveaway.sol` (`enter` → `humanOf`).
 - [ ] Demo clip: a verified agent paying + an unverified agent turned away; two agents, one person, one seat.
 - [ ] ERC-8004 identity registered.

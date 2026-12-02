@@ -1,4 +1,4 @@
-# OneSeat — deployment (VPS backend + Vercel web)
+# OneSeat - deployment (VPS backend + Vercel web)
 
 ## Backend on a VPS
 
@@ -45,7 +45,7 @@ Notes:
 - CORS is open (`Access-Control-Allow-Origin: *`) so the Vercel site can call it. Lock it down to your
   web origin for production if you prefer (`backend/src/api.ts`, the `cors` middleware).
 - Keep `oneseat.sqlite` on a persistent disk (it stores seats and tap queues). Back it up.
-- The **x402 payment header is blocked in browsers** by many endpoints — the join x402 flow is designed
+- The **x402 payment header is blocked in browsers** by many endpoints - the join x402 flow is designed
   for the agent/server, which is how `examples/agent` calls it.
 
 ## Web on Vercel
@@ -67,7 +67,7 @@ If Vercel's monorepo detection struggles, set the project root to `web/` and add
 ```bash
 curl https://api.oneseat.<you>/api/health         # {"ok":true}
 curl https://api.oneseat.<you>/api/config         # network: mainnet, giveaway/poll addresses set
-curl -s -o /dev/null -w "%{http_code}\n" -X POST https://api.oneseat.<you>/api/join   # 401 (no Self headers) — gate works
+curl -s -o /dev/null -w "%{http_code}\n" -X POST https://api.oneseat.<you>/api/join   # 401 (no Self headers) - gate works
 ```
 
 The backend banner (in logs) should show `x402 join: LIVE` and a non-empty `Attribution tag` before you
