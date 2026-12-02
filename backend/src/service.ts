@@ -1,0 +1,146 @@
+import * as db from "./db.js";
+import * as chain from "./chain.js";
+import { config } from "./config.js";
+import { EntryMode, GiveawayState, PollMode } from "./abi.js";
+
+/**
+ * Framework-independent engine shared by the HTTP API and the Telegram bot.
+ *
+ * The caller (API/bot) runs the Self gate first, so every participant action arrives with a verified
+ * `nullifier` (the unique human) and `address` (the agent wallet). OneSeat's "one per person" rule is
+ * keyed on the nullifier here and, independently, on-chain by the contracts — defence in depth.
+ */
+
+export interface ActingAgent {
+  nullifier: string;
+  address: `0x${string}`;
+  agentId: string;
+}
+
+export type Result = { ok: true; [k: string]: unknown } | { ok: false; reason: string };
+
+// ---- Seats (the x402 join / activation) --------------------------------------------------------
+
+/** Record a seat after a verified + paid join. Idempotent: a second call for the same person is a no-op. */
+export function activateSeat(agent: ActingAgent, joinTx?: string) {
+  const existed = db.hasSeat(agent.nullifier);
+  const seat = db.recordSeat(agent.nullifier, agent.address, agent.agentId, joinTx);
+  return { seat, alreadyHadSeat: existed };
+}
+
+export function hasSeat(nullifier: string): boolean {
+  return db.hasSeat(nullifier);
+}
+
+// ---- Enter a giveaway (off-chain tap) ----------------------------------------------------------
+
+export async function enterGiveaway(giveawayId: number, agent: ActingAgent): Promise<Result> {
+  if (!db.hasSeat(agent.nullifier)) return { ok: false, reason: "no_seat" };
+  const g = await chain.getGiveaway(BigInt(giveawayId));
+  if (g.state !== GiveawayState.Open) return { ok: false, reason: "not_open" };
+  if (g.entryMode !== EntryMode.OffChainTap) return { ok: false, reason: "not_tap_mode" };
+  const block = await chain.currentBlock();
+  if (block >= g.drawBlock) return { ok: false, reason: "closed_for_entries" };
+  const added = db.addTapEntry(giveawayId, agent.nullifier, agent.address);
+  if (!added) return { ok: false, reason: "already_entered" };
+  return { ok: true, pending: true };
+}
+
+/** Operator commits all pending tap entries for a giveaway on-chain (deduped again by the contract). */
+export async function flushEntries(giveawayId: number): Promise<Result> {
+  const pending = db.pendingEntries(giveawayId);
+  if (pending.length === 0) return { ok: true, committed: 0 };
+  const addresses = pending.map((p) => p.address as `0x${string}`);
+  const tx = await chain.commitEntrants(BigInt(giveawayId), addresses);
+  await chain.waitForTx(tx);
+  db.markEntriesCommitted(giveawayId, tx);
+  return { ok: true, committed: addresses.length, tx };
+}
+
+// ---- Vote in a poll (off-chain tap) ------------------------------------------------------------
+
+export async function voteInPoll(pollId: number, agent: ActingAgent, option: number): Promise<Result> {
+  if (!db.hasSeat(agent.nullifier)) return { ok: false, reason: "no_seat" };
+  const p = await chain.getPoll(BigInt(pollId));
+  if (p.closed) return { ok: false, reason: "closed" };
+  if (p.mode !== PollMode.OffChainTap) return { ok: false, reason: "not_tap_mode" };
+  if (option < 0 || option >= p.numOptions) return { ok: false, reason: "bad_option" };
+  const added = db.addTapVote(pollId, agent.nullifier, agent.address, option);
+  if (!added) return { ok: false, reason: "already_voted" };
+  return { ok: true, pending: true };
+}
+
+export async function flushVotes(pollId: number): Promise<Result> {
+  const pending = db.pendingVotes(pollId);
+  if (pending.length === 0) return { ok: true, committed: 0 };
+  const voters = pending.map((p) => p.address as `0x${string}`);
+  const options = pending.map((p) => p.option);
+  const tx = await chain.commitVotes(BigInt(pollId), voters, options);
+  await chain.waitForTx(tx);
+  db.markVotesCommitted(pollId, tx);
+  return { ok: true, committed: voters.length, tx };
+}
+
+// ---- Resolve due giveaways (watcher) -----------------------------------------------------------
+
+/** Resolve every open giveaway whose draw block has passed. Returns the ids resolved. */
+export async function resolveDueGiveaways(): Promise<number[]> {
+  if (!config.giveawayAddress) return [];
+  const next = await chain.giveawayNextId();
+  const block = await chain.currentBlock();
+  const resolved: number[] = [];
+  for (let id = 1n; id < next; id++) {
+    const g = await chain.getGiveaway(id);
+    if (g.state === GiveawayState.Open && block > g.drawBlock) {
+      // Commit any still-pending tap entries first, then resolve.
+      await flushEntries(Number(id)).catch(() => undefined);
+      const tx = await chain.resolveGiveaway(id);
+      await chain.waitForTx(tx);
+      resolved.push(Number(id));
+    }
+  }
+  return resolved;
+}
+
+// ---- Read models for the API/web ---------------------------------------------------------------
+
+export async function giveawayView(id: number) {
+  const g = await chain.getGiveaway(BigInt(id));
+  const meta = db.getGiveawayMeta(id);
+  return {
+    id,
+    host: g.host,
+    token: g.token,
+    prize: g.prize.toString(),
+    winnerCount: g.winnerCount,
+    rule: g.rule,
+    entryMode: g.entryMode,
+    drawBlock: g.drawBlock.toString(),
+    state: g.state,
+    entrantCount: Number(g.entrantCount),
+    title: meta?.title,
+    description: meta?.description,
+  };
+}
+
+export async function pollView(id: number) {
+  const p = await chain.getPoll(BigInt(id));
+  const tally = await chain.getTally(BigInt(id));
+  const meta = db.getPollMeta(id);
+  return {
+    id,
+    host: p.host,
+    numOptions: p.numOptions,
+    closeBlock: p.closeBlock.toString(),
+    mode: p.mode,
+    closed: p.closed,
+    totalVotes: Number(p.votes),
+    tally: tally.map((t) => Number(t)),
+    question: meta?.question,
+    options: meta?.options,
+  };
+}
+
+export function stats() {
+  return { seats: db.seatCount(), network: config.network };
+}
