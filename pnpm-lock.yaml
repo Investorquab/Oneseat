@@ -84,6 +84,15 @@ importers:
       '@selfxyz/agent-sdk':
         specifier: ^0.3.1
         version: 0.3.1
+      '@x402/evm':
+        specifier: ^2.33.0
+        version: 2.33.0(typescript@5.9.3)
+      '@x402/fetch':
+        specifier: ^2.33.0
+        version: 2.33.0
+      viem:
+        specifier: ^2.58.8
+        version: 2.58.8(typescript@5.9.3)(zod@4.6.7)
     devDependencies:
       '@types/node':
         specifier: ^22.10.0
@@ -1419,6 +1428,9 @@ packages:
 
   '@x402/extensions@2.33.0':
     resolution: {integrity: sha512-8zpSf5ooIgUdGrS2IwmNnUS6LY/L5zqkMlu3bDwbCsTPHKFPVPs1P6S6YJEZ8KFAENVL7EBOCBEXhGhCicyKOg==}
+
+  '@x402/fetch@2.33.0':
+    resolution: {integrity: sha512-jnV0ZE8gQ7/0u6Se2EM7nszVJp0aeL1WwCLOWp/8vAglXLPyPMXJfV/xVaNbBfEiFCMKKW/85TQaKB7z7aPIUA==}
 
   abbrev@1.0.9:
     resolution: {integrity: sha512-LEyx4aLEC3x6T0UguF6YILf+ntvmOaWsVfENmIW0E9H09vKlLDGelMjjSm0jkDHALj8A8quZ/HapKNigzwge+Q==}
@@ -4996,6 +5008,10 @@ snapshots:
       - mppx
       - typescript
       - utf-8-validate
+
+  '@x402/fetch@2.33.0':
+    dependencies:
+      '@x402/core': 2.33.0
 
   abbrev@1.0.9: {}
 

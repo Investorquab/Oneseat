@@ -20,6 +20,7 @@
  * buyer wiring. In the backend's dev mode (no x402 key), join completes on the Self signature alone.
  */
 import { SelfAgent } from "@selfxyz/agent-sdk";
+import { installX402 } from "./x402.js";
 
 const API = (process.env.API_BASE || "http://localhost:8080").replace(/\/$/, "");
 const NETWORK = (process.env.NETWORK as "mainnet" | "testnet") || "testnet";
@@ -48,23 +49,27 @@ async function show(res: Response) {
 
 async function main() {
   const [cmd, ...args] = process.argv.slice(2);
-  const agent = new SelfAgent({ privateKey: requireKey(), network: NETWORK });
+  const key = requireKey();
+  const agent = new SelfAgent({ privateKey: key, network: NETWORK });
+  // Make the agent's requests pay x402 automatically when the backend asks (live join).
+  const restoreFetch = installX402(key, NETWORK);
 
-  console.log(`OneSeat example agent → ${API} (${NETWORK})`);
+  console.log(`OneSeat example agent -> ${API} (${NETWORK})`);
   console.log(`Agent address: ${agent.address}`);
 
-  switch (cmd) {
+  try {
+    switch (cmd) {
     case "whoami": {
       const registered = await agent.isRegistered();
       console.log(`Registered Self Agent ID: ${registered ? "yes" : "NO (join will be rejected with 401)"}`);
       break;
     }
     case "join": {
-      console.log("Joining OneSeat (activating your seat)…");
+      console.log("Joining OneSeat (activating your seat). If the backend is live, the x402 fee is paid automatically.");
       const res = await agent.fetch(`${API}/api/join`, { method: "POST", body: JSON.stringify({}) });
       const { status } = await show(res);
-      if (status === 402) console.log("  → 402: the backend runs live x402; pay the join fee (see README).");
-      if (status === 401) console.log("  → 401: this agent has no valid Self Agent ID. That is the rejection demo.");
+      if (status === 401) console.log("  401: this agent has no valid Self Agent ID. That is the rejection demo.");
+      if (status === 402) console.log("  402: payment could not complete. Check the agent wallet holds USDC and a little CELO for the x402 flow.");
       break;
     }
     case "enter": {
@@ -82,8 +87,11 @@ async function main() {
       await show(await agent.fetch(`${API}/api/polls/${id}/vote`, { method: "POST", body: JSON.stringify({ option }) }));
       break;
     }
-    default:
-      console.log("commands: whoami | join | enter <giveawayId> | vote <pollId> <optionIndex>");
+      default:
+        console.log("commands: whoami | join | enter <giveawayId> | vote <pollId> <optionIndex>");
+    }
+  } finally {
+    restoreFetch();
   }
 }
 
