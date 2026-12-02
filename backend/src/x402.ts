@@ -1,0 +1,62 @@
+import type { Request, Response, NextFunction } from "express";
+import { HTTPFacilitatorClient, x402ResourceServer, type RoutesConfig } from "@x402/core/server";
+import type { Network } from "@x402/core/types";
+import { ExactEvmScheme } from "@x402/evm/exact/server";
+import { paymentMiddleware } from "@x402/express";
+import { config, x402Live } from "./config.js";
+
+/**
+ * The x402 "join" paywall for OneSeat.
+ *
+ * Mounted on POST /api/join AFTER the Self gate, so the flow is:
+ *   - no Self Agent ID        -> 401 (rejected at the door — the demo rejection)
+ *   - verified but unpaid     -> 402 Payment Required (pay a tiny USDC fee to activate your seat)
+ *   - verified AND paid       -> handler records the seat (one per human nullifier)
+ *
+ * When X402_API_KEY / X402_PAY_TO are not set (local dev, tests), this is a passthrough: the Self gate
+ * still applies, and the join handler records the seat with a simulated payment. Flip to live by setting
+ * the two env vars (seller key from x402.celo.org and your PayTo address).
+ */
+export function joinPaymentMiddleware(): (req: Request, res: Response, next: NextFunction) => unknown {
+  if (!x402Live) {
+    return (_req, _res, next) => next();
+  }
+
+  const facilitator = new HTTPFacilitatorClient({
+    url: config.x402Facilitator,
+    // Attach the metering key to every facilitator request (verify/settle/supported).
+    createAuthHeaders: async () => {
+      const h = { "X-API-Key": config.x402ApiKey! };
+      return { verify: h, settle: h, supported: h };
+    },
+  });
+
+  const server = new x402ResourceServer(facilitator).register(config.caip2 as Network, new ExactEvmScheme());
+
+  const routes: RoutesConfig = {
+    "POST /api/join": {
+      description: "Activate your OneSeat seat",
+      accepts: [
+        {
+          scheme: "exact",
+          network: config.caip2 as Network,
+          payTo: config.x402PayTo!,
+          price: {
+            amount: config.joinPrice, // base units; "100000" = 0.10 USDC
+            asset: config.usdc.address,
+            extra: { name: config.usdc.name, version: config.usdc.version },
+          },
+        },
+      ],
+    },
+  };
+
+  return paymentMiddleware(routes, server);
+}
+
+/** The settlement tx hash, if the x402 middleware recorded one on the response. */
+export function settlementTx(res: Response): string | undefined {
+  const h = res.getHeader("x-payment-response") || res.getHeader("payment-response");
+  if (typeof h === "string" && h.startsWith("0x")) return h;
+  return undefined;
+}
