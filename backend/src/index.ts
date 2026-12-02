@@ -1,0 +1,44 @@
+import { config, x402Live } from "./config.js";
+import { createApp } from "./api.js";
+import { createBot } from "./bot.js";
+import { startWatcher } from "./watcher.js";
+import { resolveAttributionCode } from "./attribution.js";
+
+function banner() {
+  console.log("—".repeat(60));
+  console.log(`OneSeat backend — network: ${config.network} (chainId ${config.chainId})`);
+  console.log(`Self registry:   ${config.selfRegistry}`);
+  console.log(`Giveaway:        ${config.giveawayAddress ?? "(not set)"}`);
+  console.log(`Poll:            ${config.pollAddress ?? "(not set)"}`);
+  console.log(`x402 join:       ${x402Live ? `LIVE → ${config.x402Facilitator}` : "DEV (no settlement; set X402_API_KEY + X402_PAY_TO)"}`);
+  console.log(`Attribution tag: ${resolveAttributionCode() ?? "(none — set ATTRIBUTION_CODE)"}`);
+  console.log("—".repeat(60));
+}
+
+async function main() {
+  banner();
+
+  const app = createApp();
+  app.listen(config.port, () => console.log(`[api] listening on :${config.port}`));
+
+  const stopWatcher = startWatcher();
+
+  const bot = createBot();
+  if (bot) {
+    void bot.start({ onStart: (me) => console.log(`[bot] @${me.username} started`) });
+  }
+
+  const shutdown = () => {
+    console.log("\nshutting down…");
+    stopWatcher();
+    void bot?.stop();
+    process.exit(0);
+  };
+  process.on("SIGINT", shutdown);
+  process.on("SIGTERM", shutdown);
+}
+
+main().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});
