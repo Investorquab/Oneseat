@@ -1,7 +1,8 @@
+import { parseUnits } from "viem";
 import * as db from "./db.js";
 import * as chain from "./chain.js";
 import { config } from "./config.js";
-import { EntryMode, GiveawayState, PollMode } from "./abi.js";
+import { EntryMode, GiveawayState, PollMode, Rule } from "./abi.js";
 
 /**
  * Framework-independent engine shared by the HTTP API and the Telegram bot.
@@ -139,6 +140,56 @@ export async function pollView(id: number) {
     question: meta?.question,
     options: meta?.options,
   };
+}
+
+// ---- Operator-funded hosting (used by the Telegram admin commands) -----------------------------
+
+const RULE_BY_NAME: Record<string, number> = {
+  random: Rule.Random,
+  first: Rule.FirstN,
+  firstn: Rule.FirstN,
+  split: Rule.SplitEqually,
+};
+
+/** Create and fund a giveaway from the operator wallet (off-chain-tap mode). */
+export async function hostGiveaway(args: {
+  prize: string;
+  winners: number;
+  rule: string;
+  drawIn: number;
+  title: string;
+}): Promise<{ id: number; tx: string }> {
+  const rule = RULE_BY_NAME[args.rule.toLowerCase()];
+  if (rule === undefined) throw new Error("rule must be random | first | split");
+  const id = await chain.giveawayNextId();
+  const prizeUnits = parseUnits(args.prize, config.usdc.decimals);
+  const drawBlock = (await chain.currentBlock()) + BigInt(args.drawIn);
+  const tx = await chain.createGiveawayAsOperator({
+    token: config.usdc.address,
+    prize: prizeUnits,
+    winnerCount: args.winners,
+    rule,
+    entryMode: EntryMode.OffChainTap,
+    drawBlock,
+  });
+  await chain.waitForTx(tx);
+  db.setGiveawayMeta(Number(id), args.title, "");
+  return { id: Number(id), tx };
+}
+
+/** Create a poll from the operator wallet (off-chain-tap mode). */
+export async function hostPoll(args: {
+  options: string[];
+  closeIn: number;
+  question: string;
+}): Promise<{ id: number; tx: string }> {
+  if (args.options.length < 2 || args.options.length > 32) throw new Error("need 2-32 options");
+  const id = await chain.pollNextId();
+  const closeBlock = (await chain.currentBlock()) + BigInt(args.closeIn);
+  const tx = await chain.createPollAsOperator(args.options.length, closeBlock, PollMode.OffChainTap);
+  await chain.waitForTx(tx);
+  db.setPollMeta(Number(id), args.question, args.options);
+  return { id: Number(id), tx };
 }
 
 export function stats() {

@@ -78,6 +78,45 @@ export function createBot(): Bot | undefined {
     }
   });
 
+  const isAdmin = (id?: number) => !!id && config.adminTelegramIds.includes(String(id));
+
+  // /newgiveaway <prizeUSDC> <winners> <random|first|split> <drawInBlocks> [title...]
+  bot.command("newgiveaway", async (ctx) => {
+    if (!isAdmin(ctx.from?.id)) return ctx.reply("Only an admin can create giveaways here.");
+    const parts = (ctx.match || "").trim().split(/\s+/);
+    if (parts.length < 4) return ctx.reply("Usage: /newgiveaway <prizeUSDC> <winners> <random|first|split> <drawInBlocks> [title]");
+    const [prize, winners, rule, drawIn, ...titleParts] = parts;
+    try {
+      const r = await service.hostGiveaway({
+        prize,
+        winners: Number(winners),
+        rule,
+        drawIn: Number(drawIn),
+        title: titleParts.join(" ") || "Giveaway via Telegram",
+      });
+      await ctx.reply(`Giveaway #${r.id} created and funded. tx ${r.tx}`);
+    } catch (e: any) {
+      await ctx.reply(`Could not create giveaway: ${e.shortMessage || e.message || e}`);
+    }
+  });
+
+  // /newpoll <closeInBlocks> | question | option1 | option2 | ...
+  bot.command("newpoll", async (ctx) => {
+    if (!isAdmin(ctx.from?.id)) return ctx.reply("Only an admin can create polls here.");
+    const segs = (ctx.match || "").split("|").map((s) => s.trim());
+    const closeIn = Number(segs[0]);
+    const question = segs[1];
+    const options = segs.slice(2).filter(Boolean);
+    if (!Number.isInteger(closeIn) || !question || options.length < 2)
+      return ctx.reply("Usage: /newpoll <closeInBlocks> | question | option1 | option2 | ...");
+    try {
+      const r = await service.hostPoll({ options, closeIn, question });
+      await ctx.reply(`Poll #${r.id} created. tx ${r.tx}`);
+    } catch (e: any) {
+      await ctx.reply(`Could not create poll: ${e.shortMessage || e.message || e}`);
+    }
+  });
+
   bot.catch((err) => console.error("[bot] error:", err));
   return bot;
 }

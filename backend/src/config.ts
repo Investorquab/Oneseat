@@ -76,6 +76,11 @@ export const config = {
 
   // Telegram bot (optional; unset => bot disabled).
   telegramBotToken: opt("TELEGRAM_BOT_TOKEN"),
+  // Telegram user ids allowed to create operator-funded giveaways/polls from the bot.
+  adminTelegramIds: (opt("ADMIN_TELEGRAM_IDS") || "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean),
 
   // Server.
   port: Number(opt("PORT") || 8080),

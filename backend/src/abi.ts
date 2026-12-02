@@ -23,6 +23,7 @@ export const pollAbi = parseAbi([
   "function vote(uint256 id, uint8 option)",
   "function commitVotes(uint256 id, address[] voters, uint8[] options)",
   "function usedNullifier(uint256 id, uint256 nullifier) view returns (bool)",
+  "function nextId() view returns (uint256)",
   "function totalVotes(uint256 id) view returns (uint256)",
   "function getPoll(uint256 id) view returns (address host, uint8 numOptions, uint64 closeBlock, uint8 mode, uint256 votes, bool closed)",
   "function getTally(uint256 id) view returns (uint256[])",

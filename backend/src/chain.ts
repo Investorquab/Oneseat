@@ -155,6 +155,10 @@ export async function getPoll(id: bigint) {
   return { id, host, numOptions, closeBlock, mode, votes, closed };
 }
 
+export async function pollNextId(): Promise<bigint> {
+  return publicClient.readContract({ address: config.pollAddress!, abi: pollAbi, functionName: "nextId" });
+}
+
 export async function getTally(id: bigint): Promise<readonly bigint[]> {
   return publicClient.readContract({
     address: config.pollAddress!,
