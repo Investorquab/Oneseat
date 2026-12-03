@@ -17,6 +17,9 @@ coverage/
 !.env.example
 *.pem
 *.key
+# Self Agent ID session/keys (never commit)
+.self/
+.self/**
 
 # Local data
 *.sqlite
