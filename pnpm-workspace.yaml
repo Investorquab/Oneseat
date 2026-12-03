@@ -3,3 +3,10 @@ packages:
   - "backend"
   - "web"
   - "examples/*"
+
+# Native modules that are allowed to run their install build scripts (pnpm 10+/11+ location).
+onlyBuiltDependencies:
+  - better-sqlite3
+  - esbuild
+  - keccak
+  - secp256k1
