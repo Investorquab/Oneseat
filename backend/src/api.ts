@@ -3,6 +3,17 @@ import { config } from "./config.js";
 import { rawBodyJson, requireHuman, agentOf } from "./self.js";
 import { joinPaymentMiddleware, settlementTx } from "./x402.js";
 import * as service from "./service.js";
+import {
+  accountsEnabled,
+  accountOf,
+  hasAccountKey,
+  publicProfile,
+  requireAccount,
+  setPayout,
+} from "./accounts.js";
+import { createRegistrationManager, type RegistrationManager } from "./registration.js";
+import { sweepAccount, type SweepChain } from "./sweep.js";
+import { liveSweepChain } from "./chain.js";
 
 function cors(_req: Request, res: Response, next: NextFunction) {
   res.header("Access-Control-Allow-Origin", "*");
@@ -17,7 +28,14 @@ const acting = (req: Request): service.ActingAgent => {
   return { nullifier: a.nullifier, address: a.address as `0x${string}`, agentId: a.agentId };
 };
 
-export function createApp() {
+export interface AppOptions {
+  /** Injected in tests; defaults to the live Self registration flow. */
+  registration?: RegistrationManager;
+  /** Injected in tests; defaults to the live chain. */
+  sweepChain?: SweepChain;
+}
+
+export function createApp(opts: AppOptions = {}) {
   const app = express();
   app.use(cors);
   app.use(rawBodyJson()); // parses JSON and preserves the raw body for Self signature checks
@@ -35,6 +53,7 @@ export function createApp() {
       joinPrice: config.joinPrice,
       usdc: config.usdc,
       publicUrl: config.publicUrl,
+      accounts: accountsEnabled(),
     });
   });
 
@@ -71,12 +90,28 @@ export function createApp() {
   });
 
   // ---- enter a giveaway (verified; must hold a seat) ----
+  // OneSeat Accounts authenticate with their account key instead of a Self signature; requests that
+  // carry one are handled by the account route, everything else falls through to the agent route.
+  app.post("/api/giveaways/:id/enter", accountRoute, requireAccount(), async (req, res) => {
+    const r = await safe(() =>
+      service.enterGiveaway(Number(req.params.id), service.actingFromAccount(accountOf(req)), { requireSeat: false })
+    );
+    res.status(r.ok ? 200 : 400).json(r);
+  });
   app.post("/api/giveaways/:id/enter", requireHuman(), async (req, res) => {
     const r = await service.enterGiveaway(Number(req.params.id), acting(req));
     res.status(r.ok ? 200 : 400).json(r);
   });
 
   // ---- vote in a poll (verified; must hold a seat) ----
+  app.post("/api/polls/:id/vote", accountRoute, requireAccount(), async (req, res) => {
+    const option = Number((req.body as { option?: unknown })?.option);
+    if (!Number.isInteger(option)) return res.status(400).json({ ok: false, reason: "bad_option" });
+    const r = await safe(() =>
+      service.voteInPoll(Number(req.params.id), service.actingFromAccount(accountOf(req)), option, { requireSeat: false })
+    );
+    res.status(r.ok ? 200 : 400).json(r);
+  });
   app.post("/api/polls/:id/vote", requireHuman(), async (req, res) => {
     const option = Number((req.body as { option?: unknown })?.option);
     if (!Number.isInteger(option)) return res.status(400).json({ ok: false, reason: "bad_option" });
@@ -84,5 +119,75 @@ export function createApp() {
     res.status(r.ok ? 200 : 400).json(r);
   });
 
+  // ---- OneSeat Accounts --------------------------------------------------------------------------
+  const registration = opts.registration ?? createRegistrationManager();
+  const sweepChain = opts.sweepChain ?? liveSweepChain();
+
+  // Start an in-browser Self registration: returns the QR (scanUrl) and deep link to show.
+  app.post("/api/account/register/start", async (req, res) => {
+    if (!accountsEnabled()) return res.status(503).json({ ok: false, reason: "accounts_disabled" });
+    try {
+      const s = await registration.start(req.ip || "anon");
+      res.json({ sessionId: s.sessionId, scanUrl: s.scanUrl, deepLink: s.deepLink });
+    } catch (e) {
+      const m = (e as Error)?.message;
+      if (m === "rate_limited" || m === "busy") return res.status(429).json({ ok: false, reason: m });
+      console.error("[register] start failed:", m);
+      res.status(502).json({ ok: false, reason: "self_unavailable" });
+    }
+  });
+
+  // Poll a registration: pending -> ready (with the account key, shown once to the person).
+  app.get("/api/account/register/status", (req, res) => {
+    const id = String(req.query.sessionId ?? "");
+    const s = id ? registration.status(id) : undefined;
+    if (!s) return res.status(404).json({ status: "unknown" });
+    res.header("Cache-Control", "no-store");
+    res.json(s);
+  });
+
+  app.post("/api/account/login", requireAccount(), (req, res) => {
+    res.header("Cache-Control", "no-store");
+    res.json({ ok: true, account: publicProfile(accountOf(req)) });
+  });
+
+  app.post("/api/account/payout", requireAccount(), (req, res) => {
+    const raw = (req.body as { payoutAddress?: unknown })?.payoutAddress;
+    if (raw !== null && typeof raw !== "string") return res.status(400).json({ ok: false, reason: "bad_payout_address" });
+    try {
+      const a = setPayout(accountOf(req).nullifier, raw === null || raw === "" ? null : raw);
+      res.json({ ok: true, account: publicProfile(a) });
+    } catch (e) {
+      res.status(400).json({ ok: false, reason: (e as Error).message });
+    }
+  });
+
+  // Manually sweep held winnings (and any USDC on the agent wallet) to the payout address.
+  app.post("/api/account/sweep", requireAccount(), async (req, res) => {
+    const a = accountOf(req);
+    if (!a.payoutAddress) return res.status(400).json({ ok: false, reason: "no_payout_address" });
+    try {
+      const o = await sweepAccount(a.nullifier, sweepChain, [config.usdc.address]);
+      res.status(o.status === "error" ? 500 : 200).json({ ok: o.status !== "error", ...o, nullifier: undefined });
+    } catch (e) {
+      res.status(500).json({ ok: false, reason: (e as Error).message });
+    }
+  });
+
   return app;
+}
+
+/** Route guard: only requests that carry an account key take the account route. */
+function accountRoute(req: Request, _res: Response, next: NextFunction) {
+  if (hasAccountKey(req)) return next();
+  next("route");
+}
+
+/** Chain reads can throw (unknown id, RPC hiccup); turn that into a clean 400 body. */
+async function safe(fn: () => Promise<service.Result>): Promise<service.Result> {
+  try {
+    return await fn();
+  } catch (e) {
+    return { ok: false, reason: (e as { shortMessage?: string })?.shortMessage ? "chain_error" : "not_found" };
+  }
 }
