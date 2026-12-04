@@ -82,6 +82,26 @@ export const config = {
     .map((s) => s.trim())
     .filter(Boolean),
 
+  // OneSeat Accounts. 32-byte AES-256-GCM key (64 hex chars or base64) that encrypts each account's
+  // Self agent key at rest. Unset => account endpoints answer 503 (the rest of the backend still runs).
+  accountEncKey: opt("ACCOUNT_ENC_KEY"),
+  // Web app URL used in Telegram links to the verify page. Defaults to PUBLIC_URL.
+  webUrl: opt("WEB_URL") || opt("PUBLIC_URL") || "http://localhost:5173",
+  // Average block time, used to turn a Telegram "duration=60m" into a draw block. Celo is ~1s.
+  blockTimeSeconds: Number(opt("BLOCK_TIME_SECONDS") || 1),
+
+  // OneSeat Accounts. 32-byte key (64 hex chars, or base64/base64url) that encrypts each account's
+  // Self agent private key at rest with AES-256-GCM. Unset => account features are disabled.
+  accountEncKey: opt("ACCOUNT_ENC_KEY"),
+  // Public URL of the web app (the bot links people here to verify). Defaults to PUBLIC_URL.
+  webUrl: opt("WEB_URL") || opt("PUBLIC_URL") || "http://localhost:5173",
+  // Seconds per block, used to turn bot durations (60m, 1h) into block counts. Celo L2 is ~1s.
+  blockTimeSeconds: Number(opt("BLOCK_TIME_SECONDS") || 1),
+  // Winnings sweep: the most native CELO (wei) the operator will top up per sweep for gas, and the
+  // smallest token balance (base units) worth sweeping (stops dust from draining operator gas).
+  sweepMaxGasTopUpWei: BigInt(opt("SWEEP_MAX_GAS_TOPUP_WEI") || "50000000000000000"), // 0.05 CELO
+  sweepMinAmount: BigInt(opt("SWEEP_MIN_AMOUNT") || "1000"), // 0.001 USDC
+
   // Server.
   port: Number(opt("PORT") || 8080),
   databasePath: opt("DATABASE_PATH") || "./oneseat.sqlite",

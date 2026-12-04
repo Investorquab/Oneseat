@@ -47,6 +47,68 @@ CREATE TABLE IF NOT EXISTS tap_votes (
   created_at  INTEGER NOT NULL,
   PRIMARY KEY (poll_id, nullifier)
 );
+
+-- OneSeat Accounts: one per real person (Self human nullifier). The agent key is AES-256-GCM encrypted;
+-- account_key holds the SHA-256 of the bearer login token (the token itself is never stored in clear).
+CREATE TABLE IF NOT EXISTS accounts (
+  nullifier       TEXT PRIMARY KEY,
+  agent_address   TEXT NOT NULL,
+  agent_id        TEXT NOT NULL,
+  agent_key_enc   TEXT NOT NULL,
+  account_key     TEXT NOT NULL UNIQUE,
+  account_key_enc TEXT NOT NULL,
+  payout_address  TEXT,
+  created_at      INTEGER NOT NULL
+);
+
+-- Telegram user -> account link (several Telegram ids may point at the same person).
+CREATE TABLE IF NOT EXISTS tg_links (
+  tg_id      TEXT PRIMARY KEY,
+  nullifier  TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
+
+-- Host-funded giveaways prepared from a Telegram group, waiting for the host's createGiveaway tx.
+CREATE TABLE IF NOT EXISTS pending_giveaways (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  chat_id     TEXT NOT NULL,
+  host_tg     TEXT NOT NULL,
+  nullifier   TEXT NOT NULL,
+  token       TEXT NOT NULL,
+  prize       TEXT NOT NULL,
+  winners     INTEGER NOT NULL,
+  rule        INTEGER NOT NULL,
+  draw_block  TEXT NOT NULL,
+  title       TEXT NOT NULL,
+  matched_id  INTEGER,
+  created_at  INTEGER NOT NULL
+);
+
+-- Where to announce a giveaway / poll in Telegram.
+CREATE TABLE IF NOT EXISTS chat_links (
+  kind       TEXT NOT NULL,      -- 'giveaway' | 'poll'
+  item_id    INTEGER NOT NULL,
+  chat_id    TEXT NOT NULL,
+  PRIMARY KEY (kind, item_id)
+);
+
+-- Prizes won by account agent wallets, swept to the account's payout address.
+CREATE TABLE IF NOT EXISTS winnings (
+  giveaway_id INTEGER NOT NULL,
+  nullifier   TEXT NOT NULL,
+  token       TEXT NOT NULL,
+  amount      TEXT NOT NULL,
+  status      TEXT NOT NULL DEFAULT 'held',   -- 'held' | 'swept'
+  tx          TEXT,
+  notified    INTEGER NOT NULL DEFAULT 0,
+  created_at  INTEGER NOT NULL,
+  PRIMARY KEY (giveaway_id, nullifier)
+);
+
+CREATE TABLE IF NOT EXISTS kv (
+  k TEXT PRIMARY KEY,
+  v TEXT NOT NULL
+);
 `);
 
 const now = () => Date.now();
@@ -158,6 +220,190 @@ export function markVotesCommitted(pollId: number, tx: string) {
 const _pollsWithPending = db.prepare("SELECT DISTINCT poll_id AS id FROM tap_votes WHERE status = 'pending'");
 export function pollsWithPendingVotes(): number[] {
   return (_pollsWithPending.all() as { id: number }[]).map((r) => r.id);
+}
+
+export function entryOf(giveawayId: number, nullifier: string): boolean {
+  return !!_entryExists.get(giveawayId, nullifier);
+}
+export function voteOf(pollId: number, nullifier: string): boolean {
+  return !!_voteExists.get(pollId, nullifier);
+}
+
+const _countEntriesBy = db.prepare("SELECT COUNT(*) AS c FROM tap_entries WHERE nullifier = ?");
+const _countVotesBy = db.prepare("SELECT COUNT(*) AS c FROM tap_votes WHERE nullifier = ?");
+export function participationOf(nullifier: string): { entries: number; votes: number } {
+  return {
+    entries: (_countEntriesBy.get(nullifier) as { c: number }).c,
+    votes: (_countVotesBy.get(nullifier) as { c: number }).c,
+  };
+}
+
+// ---- accounts ----------------------------------------------------------------------------------
+export interface AccountRow {
+  nullifier: string;
+  agent_address: string;
+  agent_id: string;
+  agent_key_enc: string;
+  account_key: string; // SHA-256 of the bearer token
+  account_key_enc: string;
+  payout_address: string | null;
+  created_at: number;
+}
+
+const _insertAccount = db.prepare(
+  `INSERT OR IGNORE INTO accounts
+     (nullifier, agent_address, agent_id, agent_key_enc, account_key, account_key_enc, payout_address, created_at)
+   VALUES (?, ?, ?, ?, ?, ?, NULL, ?)`
+);
+const _accountByNullifier = db.prepare("SELECT * FROM accounts WHERE nullifier = ?");
+const _accountByKeyHash = db.prepare("SELECT * FROM accounts WHERE account_key = ?");
+const _accountByAgent = db.prepare("SELECT * FROM accounts WHERE lower(agent_address) = lower(?)");
+const _setPayout = db.prepare("UPDATE accounts SET payout_address = ? WHERE nullifier = ?");
+const _countAccounts = db.prepare("SELECT COUNT(*) AS c FROM accounts");
+
+/** Insert an account; returns false (and changes nothing) if this human already has one. */
+export function insertAccount(row: Omit<AccountRow, "payout_address" | "created_at">): boolean {
+  const r = _insertAccount.run(
+    row.nullifier,
+    row.agent_address,
+    row.agent_id,
+    row.agent_key_enc,
+    row.account_key,
+    row.account_key_enc,
+    now()
+  );
+  return r.changes > 0;
+}
+export function accountByNullifier(nullifier: string): AccountRow | undefined {
+  return _accountByNullifier.get(nullifier) as AccountRow | undefined;
+}
+export function accountByKeyHash(hash: string): AccountRow | undefined {
+  return _accountByKeyHash.get(hash) as AccountRow | undefined;
+}
+export function accountByAgentAddress(address: string): AccountRow | undefined {
+  return _accountByAgent.get(address) as AccountRow | undefined;
+}
+export function setPayoutAddress(nullifier: string, payout: string | null) {
+  _setPayout.run(payout, nullifier);
+}
+export function accountCount(): number {
+  return (_countAccounts.get() as { c: number }).c;
+}
+
+// ---- telegram links ----------------------------------------------------------------------------
+const _upsertTgLink = db.prepare("INSERT OR REPLACE INTO tg_links (tg_id, nullifier, created_at) VALUES (?, ?, ?)");
+const _tgLink = db.prepare("SELECT nullifier FROM tg_links WHERE tg_id = ?");
+const _tgIdsFor = db.prepare("SELECT tg_id FROM tg_links WHERE nullifier = ?");
+
+export function linkTelegram(tgId: string, nullifier: string) {
+  _upsertTgLink.run(tgId, nullifier, now());
+}
+export function nullifierForTelegram(tgId: string): string | undefined {
+  return (_tgLink.get(tgId) as { nullifier: string } | undefined)?.nullifier;
+}
+export function telegramIdsFor(nullifier: string): string[] {
+  return (_tgIdsFor.all(nullifier) as { tg_id: string }[]).map((r) => r.tg_id);
+}
+
+// ---- pending host-funded giveaways + chat links ------------------------------------------------
+export interface PendingGiveaway {
+  id: number;
+  chat_id: string;
+  host_tg: string;
+  nullifier: string;
+  token: string;
+  prize: string;
+  winners: number;
+  rule: number;
+  draw_block: string;
+  title: string;
+  matched_id: number | null;
+  created_at: number;
+}
+
+const _insertPendingGiveaway = db.prepare(
+  `INSERT INTO pending_giveaways (chat_id, host_tg, nullifier, token, prize, winners, rule, draw_block, title, created_at)
+   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+);
+const _findPendingGiveaway = db.prepare(
+  `SELECT * FROM pending_giveaways
+    WHERE matched_id IS NULL AND lower(token) = lower(?) AND prize = ? AND winners = ? AND rule = ? AND draw_block = ?
+    ORDER BY id DESC LIMIT 1`
+);
+const _matchPendingGiveaway = db.prepare("UPDATE pending_giveaways SET matched_id = ? WHERE id = ?");
+
+export function insertPendingGiveaway(p: Omit<PendingGiveaway, "id" | "matched_id" | "created_at">): number {
+  const r = _insertPendingGiveaway.run(
+    p.chat_id, p.host_tg, p.nullifier, p.token, p.prize, p.winners, p.rule, p.draw_block, p.title, now()
+  );
+  return Number(r.lastInsertRowid);
+}
+/** Match an on-chain GiveawayCreated to the pending Telegram request with the same parameters. */
+export function matchPendingGiveaway(ev: {
+  id: number; token: string; prize: string; winners: number; rule: number; drawBlock: string;
+}): PendingGiveaway | undefined {
+  const p = _findPendingGiveaway.get(ev.token, ev.prize, ev.winners, ev.rule, ev.drawBlock) as PendingGiveaway | undefined;
+  if (!p) return undefined;
+  _matchPendingGiveaway.run(ev.id, p.id);
+  return { ...p, matched_id: ev.id };
+}
+
+const _setChat = db.prepare("INSERT OR REPLACE INTO chat_links (kind, item_id, chat_id) VALUES (?, ?, ?)");
+const _getChat = db.prepare("SELECT chat_id FROM chat_links WHERE kind = ? AND item_id = ?");
+export function setChatFor(kind: "giveaway" | "poll", id: number, chatId: string) {
+  _setChat.run(kind, id, chatId);
+}
+export function chatFor(kind: "giveaway" | "poll", id: number): string | undefined {
+  return (_getChat.get(kind, id) as { chat_id: string } | undefined)?.chat_id;
+}
+
+// ---- winnings ----------------------------------------------------------------------------------
+export interface WinningRow {
+  giveaway_id: number;
+  nullifier: string;
+  token: string;
+  amount: string;
+  status: "held" | "swept";
+  tx: string | null;
+  notified: number;
+  created_at: number;
+}
+
+const _insertWinning = db.prepare(
+  "INSERT OR IGNORE INTO winnings (giveaway_id, nullifier, token, amount, created_at) VALUES (?, ?, ?, ?, ?)"
+);
+const _heldWinnings = db.prepare("SELECT * FROM winnings WHERE status = 'held' ORDER BY created_at");
+const _heldWinningsFor = db.prepare("SELECT * FROM winnings WHERE status = 'held' AND nullifier = ?");
+const _winningsFor = db.prepare("SELECT * FROM winnings WHERE nullifier = ? ORDER BY created_at DESC");
+const _markSwept = db.prepare(
+  "UPDATE winnings SET status = 'swept', tx = ? WHERE nullifier = ? AND lower(token) = lower(?) AND status = 'held'"
+);
+const _markNotified = db.prepare("UPDATE winnings SET notified = 1 WHERE giveaway_id = ? AND nullifier = ?");
+
+export function recordWinning(giveawayId: number, nullifier: string, token: string, amount: string): boolean {
+  return _insertWinning.run(giveawayId, nullifier, token, amount, now()).changes > 0;
+}
+export function heldWinnings(nullifier?: string): WinningRow[] {
+  return (nullifier ? _heldWinningsFor.all(nullifier) : _heldWinnings.all()) as WinningRow[];
+}
+export function winningsFor(nullifier: string): WinningRow[] {
+  return _winningsFor.all(nullifier) as WinningRow[];
+}
+export function markWinningsSwept(nullifier: string, token: string, tx: string) {
+  _markSwept.run(tx, nullifier, token);
+}
+export function markWinningNotified(giveawayId: number, nullifier: string) {
+  _markNotified.run(giveawayId, nullifier);
+}
+
+// ---- kv (watcher cursor etc.) ------------------------------------------------------------------
+const _kvGet = db.prepare("SELECT v FROM kv WHERE k = ?");
+const _kvSet = db.prepare("INSERT OR REPLACE INTO kv (k, v) VALUES (?, ?)");
+export function kvGet(k: string): string | undefined {
+  return (_kvGet.get(k) as { v: string } | undefined)?.v;
+}
+export function kvSet(k: string, v: string) {
+  _kvSet.run(k, v);
 }
 
 export default db;
