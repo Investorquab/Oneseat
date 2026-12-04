@@ -1,14 +1,26 @@
-import { createPublicClient, createWalletClient, http, pad, getAddress, encodeFunctionData } from "viem";
+import { createPublicClient, createWalletClient, http, fallback, pad, getAddress, encodeFunctionData } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { withAttribution, toDataSuffix } from "@celo/attribution-tags";
 import { config } from "./config.js";
 import { resolveAttributionCode, warnUntagged } from "./attribution.js";
 import { giveawayAbi, pollAbi, selfRegistryAbi, erc20Abi } from "./abi.js";
 
+/**
+ * Transport with automatic retries, so a flaky public RPC (e.g. a busy forno node) does not surface as a
+ * one-off failure. Set CELO_RPC_URL to a comma-separated list to fall back across several endpoints
+ * (e.g. a dedicated Chainstack URL first, then the public node).
+ */
+function rpcTransport() {
+  const urls = config.rpcUrl.split(",").map((s) => s.trim()).filter(Boolean);
+  const opts = { retryCount: 4, retryDelay: 400, timeout: 20_000 } as const;
+  const transports = urls.map((u) => http(u, opts));
+  return transports.length > 1 ? fallback(transports) : transports[0];
+}
+
 /** Public client for reads. */
 export const publicClient = createPublicClient({
   chain: config.chain,
-  transport: http(config.rpcUrl),
+  transport: rpcTransport(),
 });
 
 /** The agent key the Self registry uses: the address left-padded to bytes32. */
@@ -84,7 +96,7 @@ function buildOperator() {
     throw new Error("OPERATOR_PRIVATE_KEY is not set; this action needs the backend operator wallet");
   }
   const account = privateKeyToAccount(config.operatorPrivateKey);
-  const base = createWalletClient({ account, chain: config.chain, transport: http(config.rpcUrl) });
+  const base = createWalletClient({ account, chain: config.chain, transport: rpcTransport() });
   const code = resolveAttributionCode();
   if (!code) {
     warnUntagged();
@@ -272,7 +284,7 @@ export async function tokenBalance(token: `0x${string}`, owner: `0x${string}`): 
 /** A wallet client for an account's agent key, tagged with the ERC-8021 attribution suffix. */
 function agentWallet(privateKey: `0x${string}`) {
   const account = privateKeyToAccount(privateKey);
-  const base = createWalletClient({ account, chain: config.chain, transport: http(config.rpcUrl) });
+  const base = createWalletClient({ account, chain: config.chain, transport: rpcTransport() });
   const code = resolveAttributionCode();
   if (!code) {
     warnUntagged();
