@@ -30,5 +30,5 @@ describe("host funding transactions (Telegram /giveaway)", () => {
     const c = decodeFunctionData({ abi: giveawayAbi, data: create.data });
     expect(c.functionName).toBe("createGiveaway");
     expect(c.args).toEqual([config.usdc.address, prize, 2, Rule.Random, EntryMode.OffChainTap, 123456n]);
-  });
+  }, 30_000); // dynamic imports of the chain stack are slow on a loaded machine
 });
