@@ -89,18 +89,12 @@ export const config = {
   webUrl: opt("WEB_URL") || opt("PUBLIC_URL") || "http://localhost:5173",
   // Average block time, used to turn a Telegram "duration=60m" into a draw block. Celo is ~1s.
   blockTimeSeconds: Number(opt("BLOCK_TIME_SECONDS") || 1),
-
-  // OneSeat Accounts. 32-byte key (64 hex chars, or base64/base64url) that encrypts each account's
-  // Self agent private key at rest with AES-256-GCM. Unset => account features are disabled.
-  accountEncKey: opt("ACCOUNT_ENC_KEY"),
-  // Public URL of the web app (the bot links people here to verify). Defaults to PUBLIC_URL.
-  webUrl: opt("WEB_URL") || opt("PUBLIC_URL") || "http://localhost:5173",
-  // Seconds per block, used to turn bot durations (60m, 1h) into block counts. Celo L2 is ~1s.
-  blockTimeSeconds: Number(opt("BLOCK_TIME_SECONDS") || 1),
-  // Winnings sweep: the most native CELO (wei) the operator will top up per sweep for gas, and the
-  // smallest token balance (base units) worth sweeping (stops dust from draining operator gas).
-  sweepMaxGasTopUpWei: BigInt(opt("SWEEP_MAX_GAS_TOPUP_WEI") || "50000000000000000"), // 0.05 CELO
-  sweepMinAmount: BigInt(opt("SWEEP_MIN_AMOUNT") || "1000"), // 0.001 USDC
+  // How an account's agent wallet pays gas for the prize sweep:
+  //  "celo"         - the operator drips just enough CELO to the agent wallet (default)
+  //  "fee-currency" - the agent pays in SWEEP_FEE_CURRENCY (a Celo fee adapter, e.g. the USDC adapter)
+  //                   and a small fee reserve is held back from the swept amount
+  sweepGasMode: (opt("SWEEP_GAS_MODE") === "fee-currency" ? "fee-currency" : "celo") as "celo" | "fee-currency",
+  sweepFeeCurrency: (opt("SWEEP_FEE_CURRENCY") || opt("FEE_CURRENCY")) as `0x${string}` | undefined,
 
   // Server.
   port: Number(opt("PORT") || 8080),

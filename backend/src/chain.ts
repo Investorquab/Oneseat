@@ -1,6 +1,6 @@
-import { createPublicClient, createWalletClient, http, pad, getAddress } from "viem";
+import { createPublicClient, createWalletClient, http, pad, getAddress, encodeFunctionData } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
-import { withAttribution } from "@celo/attribution-tags";
+import { withAttribution, toDataSuffix } from "@celo/attribution-tags";
 import { config } from "./config.js";
 import { resolveAttributionCode, warnUntagged } from "./attribution.js";
 import { giveawayAbi, pollAbi, selfRegistryAbi, erc20Abi } from "./abi.js";
@@ -52,6 +52,27 @@ export async function humanOf(address: string): Promise<HumanResult> {
     args: [agentId],
   });
   return { nullifier, ok: true };
+}
+
+/**
+ * The registry's agent id and human nullifier for an agent address, without the freshness gate.
+ * Used right after a Self registration completes: getHumanNullifier(getAgentId(pad(address))).
+ */
+export async function agentHuman(address: string): Promise<{ agentId: bigint; nullifier: bigint }> {
+  const agentId = await publicClient.readContract({
+    address: config.selfRegistry,
+    abi: selfRegistryAbi,
+    functionName: "getAgentId",
+    args: [agentKey(address)],
+  });
+  if (agentId === 0n) return { agentId, nullifier: 0n };
+  const nullifier = await publicClient.readContract({
+    address: config.selfRegistry,
+    abi: selfRegistryAbi,
+    functionName: "getHumanNullifier",
+    args: [agentId],
+  });
+  return { agentId, nullifier };
 }
 
 // ---- Operator wallet (optional; required only for writes) --------------------------------------
@@ -226,4 +247,135 @@ export async function createPollAsOperator(numOptions: number, closeBlock: bigin
 
 export async function waitForTx(hash: `0x${string}`) {
   return publicClient.waitForTransactionReceipt({ hash });
+}
+
+// ---- Tokens ------------------------------------------------------------------------------------
+
+const _decimals = new Map<string, number>();
+/** ERC-20 decimals (cached). USDC is known up front. */
+export async function tokenDecimals(token: string): Promise<number> {
+  const k = token.toLowerCase();
+  if (k === config.usdc.address.toLowerCase()) return config.usdc.decimals;
+  const hit = _decimals.get(k);
+  if (hit !== undefined) return hit;
+  const d = await publicClient.readContract({ address: token as `0x${string}`, abi: erc20Abi, functionName: "decimals" });
+  _decimals.set(k, Number(d));
+  return Number(d);
+}
+
+export async function tokenBalance(token: `0x${string}`, owner: `0x${string}`): Promise<bigint> {
+  return publicClient.readContract({ address: token, abi: erc20Abi, functionName: "balanceOf", args: [owner] });
+}
+
+// ---- Account agent wallets (prize sweep only) --------------------------------------------------
+
+/** A wallet client for an account's agent key, tagged with the ERC-8021 attribution suffix. */
+function agentWallet(privateKey: `0x${string}`) {
+  const account = privateKeyToAccount(privateKey);
+  const base = createWalletClient({ account, chain: config.chain, transport: http(config.rpcUrl) });
+  const code = resolveAttributionCode();
+  if (!code) {
+    warnUntagged();
+    return base;
+  }
+  return base.extend(withAttribution(code));
+}
+
+function sweepFeeOpts(): Record<string, unknown> {
+  return config.sweepGasMode === "fee-currency" && config.sweepFeeCurrency ? { feeCurrency: config.sweepFeeCurrency } : {};
+}
+
+/** Gas units for the agent's prize transfer (padded for the attribution suffix). */
+async function sweepGas(agent: `0x${string}`, token: `0x${string}`, to: `0x${string}`, amount: bigint): Promise<bigint> {
+  const gas = await publicClient.estimateContractGas({
+    account: agent,
+    address: token,
+    abi: erc20Abi,
+    functionName: "transfer",
+    args: [to, amount],
+    ...sweepFeeOpts(),
+  } as never);
+  return gas + 10_000n;
+}
+
+/** The live SweepChain used by the watcher and POST /api/account/sweep. */
+export function liveSweepChain() {
+  return {
+    tokenBalance,
+    async prepareGas(agent: `0x${string}`, token: `0x${string}`, to: `0x${string}`, amount: bigint): Promise<bigint> {
+      const gas = await sweepGas(agent, token, to, amount);
+      if (config.sweepGasMode === "fee-currency" && config.sweepFeeCurrency) {
+        // Gas price quoted in the fee currency (18-decimal adapter units); hold back 2x as the fee reserve.
+        const priceHex = (await publicClient.request({
+          method: "eth_gasPrice",
+          params: [config.sweepFeeCurrency],
+        } as never)) as `0x${string}`;
+        const fee18 = gas * BigInt(priceHex) * 2n;
+        const dec = await tokenDecimals(token);
+        return dec < 18 ? fee18 / 10n ** BigInt(18 - dec) + 1n : fee18;
+      }
+      // CELO mode: the operator drips just enough CELO for this one transfer.
+      const fees = await publicClient.estimateFeesPerGas();
+      const need = gas * (fees.maxFeePerGas ?? (await publicClient.getGasPrice())) * 2n;
+      const have = await publicClient.getBalance({ address: agent });
+      if (have < need) {
+        const op = operator() as any;
+        const hash: `0x${string}` = await op.sendTransaction(writeOpts({ to: agent, value: need - have }));
+        await waitForTx(hash);
+      }
+      return 0n;
+    },
+    async transferToken(privateKey: `0x${string}`, token: `0x${string}`, to: `0x${string}`, amount: bigint) {
+      const w = agentWallet(privateKey);
+      return w.writeContract({
+        address: token,
+        abi: erc20Abi,
+        functionName: "transfer",
+        args: [to, amount],
+        chain: config.chain,
+        account: w.account,
+        ...sweepFeeOpts(),
+      } as never) as Promise<`0x${string}`>;
+    },
+    waitForTx,
+  };
+}
+
+// ---- Events (watcher) --------------------------------------------------------------------------
+
+export async function giveawayEvents(fromBlock: bigint, toBlock: bigint) {
+  const [created, resolved] = await Promise.all([
+    publicClient.getContractEvents({ address: config.giveawayAddress!, abi: giveawayAbi, eventName: "GiveawayCreated", fromBlock, toBlock }),
+    publicClient.getContractEvents({ address: config.giveawayAddress!, abi: giveawayAbi, eventName: "Resolved", fromBlock, toBlock }),
+  ]);
+  return { created, resolved };
+}
+
+// ---- Host-funded creation (Telegram): calldata the host sends from their own wallet ------------
+
+/** ERC-8021 suffix appended to host calldata so host-sent txs are attributed too (empty if no code). */
+export function attributionSuffix(): `0x${string}` | "" {
+  const code = resolveAttributionCode();
+  return code ? toDataSuffix(code) : "";
+}
+
+export function hostFundingTxs(args: {
+  token: `0x${string}`;
+  prize: bigint;
+  winnerCount: number;
+  rule: number;
+  entryMode: number;
+  drawBlock: bigint;
+}): { to: `0x${string}`; value: string; data: `0x${string}` }[] {
+  const suffix = attributionSuffix().replace(/^0x/, "");
+  const approve = encodeFunctionData({ abi: erc20Abi, functionName: "approve", args: [config.giveawayAddress!, args.prize] });
+  const create = encodeFunctionData({
+    abi: giveawayAbi,
+    functionName: "createGiveaway",
+    args: [args.token, args.prize, args.winnerCount, args.rule, args.entryMode, args.drawBlock],
+  });
+  return [
+    { to: args.token, value: "0", data: `${approve}${suffix}` as `0x${string}` },
+    { to: config.giveawayAddress!, value: "0", data: `${create}${suffix}` as `0x${string}` },
+  ];
 }
