@@ -15,6 +15,7 @@ export interface ApiConfig {
   joinPrice: string;
   usdc: { address: string; name: string; version: string; decimals: number };
   publicUrl: string;
+  accounts?: boolean;
 }
 
 export interface GiveawayView {
@@ -47,7 +48,70 @@ export interface PollView {
 
 export const api = {
   config: () => get<ApiConfig>("/api/config"),
-  stats: () => get<{ seats: number; network: string }>("/api/stats"),
+  stats: () => get<{ seats: number; accounts?: number; network: string }>("/api/stats"),
   giveaway: (id: number) => get<GiveawayView>(`/api/giveaways/${id}`),
   poll: (id: number) => get<PollView>(`/api/polls/${id}`),
+
+  // ---- OneSeat Accounts ----
+  registerStart: () => post<{ sessionId: string; scanUrl: string; deepLink: string }>("/api/account/register/start", {}),
+  registerStatus: (sessionId: string) =>
+    get<RegisterStatus>(`/api/account/register/status?sessionId=${encodeURIComponent(sessionId)}`),
+  login: (accountKey: string) => post<{ ok: true; account: AccountProfile }>("/api/account/login", {}, accountKey),
+  setPayout: (accountKey: string, payoutAddress: string | null) =>
+    post<{ ok: true; account: AccountProfile }>("/api/account/payout", { payoutAddress }, accountKey),
+  sweep: (accountKey: string) => post<{ ok: boolean; status: string; swept?: { token: string; amount: string; tx: string }[] }>("/api/account/sweep", {}, accountKey),
+  enter: (accountKey: string, id: number) => post<{ ok: boolean; reason?: string }>(`/api/giveaways/${id}/enter`, {}, accountKey, true),
+  vote: (accountKey: string, id: number, option: number) =>
+    post<{ ok: boolean; reason?: string }>(`/api/polls/${id}/vote`, { option }, accountKey, true),
+};
+
+export type RegisterStatus =
+  | { status: "pending" }
+  | { status: "ready"; accountKey: string; agentAddress: string; agentId: string; existing: boolean }
+  | { status: "expired" | "failed" | "unknown"; reason?: string };
+
+export interface AccountProfile {
+  agentAddress: string;
+  agentId: string;
+  payoutAddress: string | null;
+  createdAt: number;
+  hasSeat: boolean;
+  telegramLinked: boolean;
+  stats: {
+    entries: number;
+    votes: number;
+    wins: number;
+    heldWinnings: { giveawayId: number; token: string; amount: string }[];
+  };
+}
+
+/** POST JSON. The account key rides in a header, never in the URL. `allowError` returns 4xx bodies. */
+async function post<T>(path: string, body: unknown, accountKey?: string, allowError = false): Promise<T> {
+  const res = await fetch(`${BASE}${path}`, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      ...(accountKey ? { "x-oneseat-account-key": accountKey } : {}),
+    },
+    body: JSON.stringify(body),
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok && !(allowError && res.status === 400)) {
+    throw new Error((json as { reason?: string }).reason || `${path} -> ${res.status}`);
+  }
+  return json as T;
+}
+
+// ---- current session (the account key lives in this browser's localStorage) ----
+const SESSION_KEY = "oneseat.accountKey";
+export const session = {
+  get: (): string | null => {
+    try {
+      return localStorage.getItem(SESSION_KEY);
+    } catch {
+      return null;
+    }
+  },
+  set: (k: string) => localStorage.setItem(SESSION_KEY, k),
+  clear: () => localStorage.removeItem(SESSION_KEY),
 };
