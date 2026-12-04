@@ -127,7 +127,9 @@ export function createApp(opts: AppOptions = {}) {
   app.post("/api/account/register/start", async (req, res) => {
     if (!accountsEnabled()) return res.status(503).json({ ok: false, reason: "accounts_disabled" });
     try {
-      const s = await registration.start(req.ip || "anon");
+      // Behind a reverse proxy every request shares req.ip; prefer the forwarded client address.
+      const client = req.header("x-forwarded-for")?.split(",")[0]?.trim() || req.ip || "anon";
+      const s = await registration.start(client);
       res.json({ sessionId: s.sessionId, scanUrl: s.scanUrl, deepLink: s.deepLink });
     } catch (e) {
       const m = (e as Error)?.message;
