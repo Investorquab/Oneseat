@@ -6,6 +6,8 @@ export default defineConfig({
     env: {
       DATABASE_PATH: ":memory:",
       NETWORK: "testnet",
+      // Throwaway test-only key (not a secret): 32 bytes of 0x01 for AES-256-GCM.
+      ACCOUNT_ENC_KEY: "0101010101010101010101010101010101010101010101010101010101010101",
     },
   },
 });
