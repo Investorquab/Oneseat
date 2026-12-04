@@ -187,6 +187,21 @@ export async function withAgentKey<T>(nullifier: string, fn: (privateKey: `0x${s
   return fn(pk);
 }
 
+// ---- Telegram links ----------------------------------------------------------------------------
+
+/** Bind a Telegram user to the account behind `accountKey`. Returns the account, or undefined. */
+export function linkTelegramAccount(tgId: string | number, accountKey: string): Account | undefined {
+  const a = getAccountByKey(accountKey);
+  if (!a) return undefined;
+  db.linkTelegram(String(tgId), a.nullifier);
+  return a;
+}
+
+export function accountForTelegram(tgId: string | number): Account | undefined {
+  const n = db.nullifierForTelegram(String(tgId));
+  return n ? getAccountByNullifier(n) : undefined;
+}
+
 /** Public profile for the web / bot. Never includes keys or ciphertexts. */
 export function publicProfile(a: Account) {
   const p = db.participationOf(a.nullifier);

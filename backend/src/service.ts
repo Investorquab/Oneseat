@@ -213,3 +213,55 @@ export async function hostPoll(args: {
 export function stats() {
   return { seats: db.seatCount(), accounts: db.accountCount(), network: config.network };
 }
+
+// ---- Host-funded giveaways from a Telegram group -----------------------------------------------
+
+/**
+ * Prepare a giveaway the host funds from their own wallet (no custody: OneSeat never touches the
+ * prize). Records a pending request keyed by its exact parameters so the watcher can match the host's
+ * GiveawayCreated event and post it in the group. Returns the transactions for the host to send.
+ */
+export async function prepareHostGiveaway(args: {
+  chatId: string;
+  hostTg: string;
+  nullifier: string;
+  amount: string;
+  winners: number;
+  rule: number;
+  durationBlocks: bigint;
+  title: string;
+}): Promise<
+  | { pendingId: number; drawBlock: bigint; prize: bigint; txs: { to: `0x${string}`; value: string; data: `0x${string}` }[] }
+  | { error: string }
+> {
+  if (!config.giveawayAddress) return { error: "No giveaway contract configured." };
+  let prize: bigint;
+  try {
+    prize = parseUnits(args.amount, config.usdc.decimals);
+  } catch {
+    return { error: "amount must be a number, e.g. amount=0.5" };
+  }
+  if (prize <= 0n) return { error: "amount must be greater than 0" };
+  if (!Number.isInteger(args.winners) || args.winners < 1 || args.winners > 1000) return { error: "winners must be 1-1000" };
+  const drawBlock = (await chain.currentBlock()) + args.durationBlocks;
+  const pendingId = db.insertPendingGiveaway({
+    chat_id: args.chatId,
+    host_tg: args.hostTg,
+    nullifier: args.nullifier,
+    token: config.usdc.address,
+    prize: prize.toString(),
+    winners: args.winners,
+    rule: args.rule,
+    draw_block: drawBlock.toString(),
+    title: args.title,
+  });
+  const txs = chain.hostFundingTxs({
+    token: config.usdc.address,
+    prize,
+    winnerCount: args.winners,
+    rule: args.rule,
+    entryMode: EntryMode.OffChainTap,
+    drawBlock,
+  });
+  return { pendingId, drawBlock, prize, txs };
+}
