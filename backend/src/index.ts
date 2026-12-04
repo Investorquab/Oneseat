@@ -3,6 +3,7 @@ import { createApp } from "./api.js";
 import { createBot } from "./bot.js";
 import { startWatcher } from "./watcher.js";
 import { resolveAttributionCode } from "./attribution.js";
+import { accountsEnabled } from "./accounts.js";
 
 function banner() {
   console.log("-".repeat(60));
@@ -12,6 +13,7 @@ function banner() {
   console.log(`Poll:            ${config.pollAddress ?? "(not set)"}`);
   console.log(`x402 join:       ${x402Live ? `LIVE → ${config.x402Facilitator}` : "DEV (no settlement; set X402_API_KEY + X402_PAY_TO)"}`);
   console.log(`Attribution tag: ${resolveAttributionCode() ?? "(none - set ATTRIBUTION_CODE)"}`);
+  console.log(`Accounts:        ${accountsEnabled() ? "enabled" : "disabled (set ACCOUNT_ENC_KEY)"}`);
   console.log("-".repeat(60));
 }
 
@@ -21,9 +23,9 @@ async function main() {
   const app = createApp();
   app.listen(config.port, () => console.log(`[api] listening on :${config.port}`));
 
-  const stopWatcher = startWatcher();
-
-  const bot = createBot();
+  const tg = createBot();
+  const stopWatcher = startWatcher(15_000, tg?.notifier);
+  const bot = tg?.bot;
   if (bot) {
     void bot.start({ onStart: (me) => console.log(`[bot] @${me.username} started`) });
   }
