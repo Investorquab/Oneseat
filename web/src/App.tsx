@@ -1,17 +1,41 @@
 import { useEffect, useState } from "react";
-import { parseUnits, type Address } from "viem";
+import { formatUnits, parseUnits, type Address } from "viem";
 import { api, type ApiConfig } from "./api.js";
 import { publicClientFor, connectWallet, short } from "./wallet.js";
 import { giveawayAbi, pollAbi, erc20Abi, Rule, EntryMode, PollMode, ruleName, stateName } from "./abi.js";
 import { recomputeWinners, sameAddresses } from "./draw.js";
+import { AccountView, useAccount, type AccountState } from "./Account.js";
 
-type Tab = "home" | "giveaways" | "polls" | "verify" | "host";
+type Tab = "home" | "giveaways" | "polls" | "verify" | "host" | "account";
+const TABS: Tab[] = ["home", "giveaways", "polls", "verify", "host", "account"];
+
+const tabFromHash = (): Tab => {
+  const h = window.location.hash.replace(/^#/, "") as Tab;
+  return TABS.includes(h) ? h : "home";
+};
+
+/** Friendly text for the API's participation reasons. */
+const REASON: Record<string, string> = {
+  already_entered: "You're already entered. One seat per person.",
+  already_voted: "You've already voted. One vote per person.",
+  not_open: "This giveaway isn't open.",
+  closed_for_entries: "Entries are closed.",
+  closed: "Voting has closed.",
+  not_tap_mode: "This one takes on-chain participation only.",
+  bad_option: "Invalid option.",
+};
 
 export function App() {
   const [config, setConfig] = useState<ApiConfig | null>(null);
   const [seats, setSeats] = useState<number | null>(null);
-  const [tab, setTab] = useState<Tab>("home");
+  const [tab, setTabState] = useState<Tab>(tabFromHash);
   const [err, setErr] = useState<string | null>(null);
+  const account = useAccount();
+
+  const setTab = (t: Tab) => {
+    setTabState(t);
+    window.history.replaceState(null, "", t === "home" ? window.location.pathname : `#${t}`);
+  };
 
   useEffect(() => {
     api
@@ -19,6 +43,9 @@ export function App() {
       .then(setConfig)
       .catch(() => setErr("Backend not reachable. Set VITE_API_BASE to your OneSeat API."));
     api.stats().then((s) => setSeats(s.seats)).catch(() => undefined);
+    const onHash = () => setTabState(tabFromHash());
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
   }, []);
 
   return (
@@ -28,9 +55,9 @@ export function App() {
           <span className="logo">🪑</span> OneSeat
         </div>
         <nav>
-          {(["home", "giveaways", "polls", "verify", "host"] as Tab[]).map((t) => (
+          {TABS.map((t) => (
             <button key={t} className={tab === t ? "active" : ""} onClick={() => setTab(t)}>
-              {t === "verify" ? "verify a draw" : t}
+              {t === "verify" ? "verify a draw" : t === "account" ? (account.profile ? `👤 ${short(account.profile.agentAddress)}` : "verify with self") : t}
             </button>
           ))}
         </nav>
@@ -40,11 +67,12 @@ export function App() {
       {err && <div className="banner warn">{err}</div>}
 
       <main>
-        {tab === "home" && <Home seats={seats} onStart={() => setTab("giveaways")} />}
-        {tab === "giveaways" && <Giveaways config={config} />}
-        {tab === "polls" && <Polls config={config} />}
+        {tab === "home" && <Home seats={seats} onStart={() => setTab("giveaways")} onVerify={() => setTab("account")} />}
+        {tab === "giveaways" && <Giveaways config={config} account={account} onLogin={() => setTab("account")} />}
+        {tab === "polls" && <Polls config={config} account={account} onLogin={() => setTab("account")} />}
         {tab === "verify" && <Verify config={config} />}
         {tab === "host" && <Host config={config} />}
+        {tab === "account" && <AccountView config={config} account={account} />}
       </main>
 
       <footer>
@@ -54,7 +82,7 @@ export function App() {
   );
 }
 
-function Home({ seats, onStart }: { seats: number | null; onStart: () => void }) {
+function Home({ seats, onStart, onVerify }: { seats: number | null; onStart: () => void; onVerify: () => void }) {
   return (
     <section className="hero">
       <h1>One verified person, one seat.</h1>
@@ -79,6 +107,7 @@ function Home({ seats, onStart }: { seats: number | null; onStart: () => void })
       </div>
       <div className="row">
         <button className="primary" onClick={onStart}>Browse giveaways</button>
+        <button onClick={onVerify}>Verify with Self</button>
         {seats !== null && <span className="stat">🪑 {seats} seats activated</span>}
       </div>
     </section>
@@ -111,31 +140,59 @@ function useGiveaways(config: ApiConfig | null) {
   return { items, loading };
 }
 
-function Giveaways({ config }: { config: ApiConfig | null }) {
+function Giveaways({ config, account, onLogin }: { config: ApiConfig | null; account: AccountState; onLogin: () => void }) {
   const { items, loading } = useGiveaways(config);
+  const [notes, setNotes] = useState<Record<number, string>>({});
   if (!config?.giveaway) return <Empty what="giveaway contract" />;
   if (loading) return <p className="muted">Loading giveaways…</p>;
   if (items.length === 0) return <p className="muted">No giveaways yet. Host one from the Host tab.</p>;
+  const dec = config.usdc.decimals;
+  const isUsdc = (t: string) => t.toLowerCase() === config.usdc.address.toLowerCase();
+
+  async function enter(id: number) {
+    if (!account.accountKey) return onLogin();
+    setNotes((n) => ({ ...n, [id]: "Entering…" }));
+    try {
+      const r = await api.enter(account.accountKey, id);
+      setNotes((n) => ({ ...n, [id]: r.ok ? "✅ You're in! Your entry is committed on-chain shortly." : REASON[r.reason ?? ""] ?? "Could not enter." }));
+    } catch (e: any) {
+      setNotes((n) => ({ ...n, [id]: `⚠️ ${e.message}` }));
+    }
+  }
+
   return (
     <section className="list">
-      {items.map((g) => (
-        <div className="row-card" key={g.id}>
-          <div>
-            <h3>🎁 {g.title || `Giveaway #${g.id}`}</h3>
-            {g.description && <p className="muted">{g.description}</p>}
-            <p className="meta">
-              Prize {g.prize.toString()} · {ruleName[g.rule]} · {g.winnerCount} winner(s) · {g.entrantCount.toString()} entrant(s)
-            </p>
+      {!account.profile && (
+        <p className="muted small">
+          <a href="#account" onClick={(e) => { e.preventDefault(); onLogin(); }}>Verify with Self</a> or log in to enter with one tap.
+        </p>
+      )}
+      {items.map((g) => {
+        const canTap = g.state === 0 && g.entryMode === EntryMode.OffChainTap;
+        return (
+          <div className="row-card" key={g.id}>
+            <div>
+              <h3>🎁 {g.title || `Giveaway #${g.id}`}</h3>
+              {g.description && <p className="muted">{g.description}</p>}
+              <p className="meta">
+                Prize {isUsdc(g.token) ? `${formatUnits(g.prize, dec)} ${config.usdc.name}` : g.prize.toString()} · {ruleName[g.rule]} · {g.winnerCount} winner(s) · {g.entrantCount.toString()} entrant(s)
+              </p>
+              {notes[g.id] && <p className="small status">{notes[g.id]}</p>}
+            </div>
+            <div className="row-actions">
+              <span className={`pill s${g.state}`}>{stateName[g.state]}</span>
+              {canTap && <button className="primary" onClick={() => enter(g.id)}>Enter</button>}
+            </div>
           </div>
-          <span className={`pill s${g.state}`}>{stateName[g.state]}</span>
-        </div>
-      ))}
+        );
+      })}
     </section>
   );
 }
 
-function Polls({ config }: { config: ApiConfig | null }) {
+function Polls({ config, account, onLogin }: { config: ApiConfig | null; account: AccountState; onLogin: () => void }) {
   const [items, setItems] = useState<any[]>([]);
+  const [notes, setNotes] = useState<Record<number, string>>({});
   useEffect(() => {
     if (!config?.poll) return;
     const pc = publicClientFor(config.chainId);
@@ -149,12 +206,23 @@ function Polls({ config }: { config: ApiConfig | null }) {
           const p = (await pc.readContract({ address: addr, abi: pollAbi, functionName: "getPoll", args: [id] })) as any;
           const tally = (await pc.readContract({ address: addr, abi: pollAbi, functionName: "getTally", args: [id] })) as bigint[];
           const meta = await api.poll(Number(id)).catch(() => null);
-          return { id: Number(id), numOptions: p[1], closed: p[5], votes: Number(p[4]), tally: tally.map(Number), question: meta?.question, options: meta?.options };
+          return { id: Number(id), numOptions: p[1], mode: p[3], closed: p[5], votes: Number(p[4]), tally: tally.map(Number), question: meta?.question, options: meta?.options };
         })
       );
       setItems(rows);
     })().catch(() => undefined);
   }, [config?.poll, config?.chainId]);
+
+  async function vote(id: number, option: number) {
+    if (!account.accountKey) return onLogin();
+    setNotes((n) => ({ ...n, [id]: "Voting…" }));
+    try {
+      const r = await api.vote(account.accountKey, id, option);
+      setNotes((n) => ({ ...n, [id]: r.ok ? "✅ Vote counted. It is committed on-chain shortly." : REASON[r.reason ?? ""] ?? "Could not vote." }));
+    } catch (e: any) {
+      setNotes((n) => ({ ...n, [id]: `⚠️ ${e.message}` }));
+    }
+  }
 
   if (!config?.poll) return <Empty what="poll contract" />;
   if (items.length === 0) return <p className="muted">No polls yet.</p>;
@@ -162,6 +230,7 @@ function Polls({ config }: { config: ApiConfig | null }) {
     <section className="list">
       {items.map((p) => {
         const total = p.votes || 1;
+        const canTap = !p.closed && p.mode === PollMode.OffChainTap;
         return (
           <div className="row-card col" key={p.id}>
             <h3>🗳️ {p.question || `Poll #${p.id}`}</h3>
@@ -172,9 +241,11 @@ function Polls({ config }: { config: ApiConfig | null }) {
                   <span className="bar-label">{label}</span>
                   <div className="bar"><div className="fill" style={{ width: `${((p.tally[i] || 0) / total) * 100}%` }} /></div>
                   <span className="bar-n">{p.tally[i] || 0}</span>
+                  {canTap && <button className="vote" onClick={() => vote(p.id, i)}>Vote</button>}
                 </div>
               ))}
             </div>
+            {notes[p.id] && <p className="small status">{notes[p.id]}</p>}
           </div>
         );
       })}
