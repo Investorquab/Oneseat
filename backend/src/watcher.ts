@@ -3,7 +3,7 @@ import * as service from "./service.js";
 import { config } from "./config.js";
 import { accountsEnabled } from "./accounts.js";
 import { liveSweepChain } from "./chain.js";
-import { scanGiveawayEvents, runSweeps, type Notifier } from "./events.js";
+import { scanGiveawayEvents, runSweeps, ensureEventCursor, type Notifier } from "./events.js";
 
 /**
  * Background loop: commits pending tap entries/votes on-chain, resolves giveaways whose draw block
@@ -25,6 +25,7 @@ export function startWatcher(intervalMs = 15_000, notifier?: Notifier): () => vo
     if (running) return;
     running = true;
     try {
+      await ensureEventCursor();
       for (const id of db.giveawaysWithPendingEntries()) {
         const r = await service.flushEntries(id).catch((e) => ({ ok: false, reason: String(e) }));
         if (r.ok && (r as any).committed > 0) console.log(`[watcher] committed entries for giveaway ${id}: ${(r as any).tx}`);

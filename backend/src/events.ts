@@ -88,6 +88,16 @@ const CURSOR = "watcher:lastBlock";
 const MAX_RANGE = 2_000n;
 const MAX_CHUNKS_PER_TICK = 10;
 
+/**
+ * Pin the scan cursor on the first run, BEFORE the watcher sends any writes, so events produced by the
+ * watcher's own first tick (e.g. a Resolved from resolveDueGiveaways) are still scanned.
+ */
+export async function ensureEventCursor(): Promise<void> {
+  if (db.kvGet(CURSOR) !== undefined) return;
+  const head = await chain.currentBlock();
+  db.kvSet(CURSOR, (head > 0n ? head - 1n : 0n).toString());
+}
+
 /** Scan new giveaway events since the persisted cursor. */
 export async function scanGiveawayEvents(notifier?: Notifier): Promise<void> {
   const head = await chain.currentBlock();
