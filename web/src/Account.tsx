@@ -1,0 +1,252 @@
+import { useEffect, useRef, useState } from "react";
+import { formatUnits, isAddress } from "viem";
+import { api, session, type AccountProfile, type ApiConfig } from "./api.js";
+import { short } from "./wallet.js";
+
+/** The logged-in OneSeat Account for this browser (account key in localStorage). */
+export function useAccount() {
+  const [accountKey, setKey] = useState<string | null>(() => session.get());
+  const [profile, setProfile] = useState<AccountProfile | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  async function refresh(key = accountKey) {
+    if (!key) return setProfile(null);
+    try {
+      const r = await api.login(key);
+      setProfile(r.account);
+      setError(null);
+    } catch (e: any) {
+      setProfile(null);
+      setError(e.message === "bad_account_key" ? "That account key was not recognised." : e.message);
+      if (e.message === "bad_account_key") {
+        session.clear();
+        setKey(null);
+      }
+    }
+  }
+
+  useEffect(() => {
+    void refresh();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [accountKey]);
+
+  return {
+    accountKey,
+    profile,
+    error,
+    refresh: () => refresh(),
+    setProfile,
+    login: (key: string) => {
+      session.set(key);
+      setKey(key);
+    },
+    logout: () => {
+      session.clear();
+      setKey(null);
+      setProfile(null);
+    },
+  };
+}
+
+export type AccountState = ReturnType<typeof useAccount>;
+
+export function AccountView({ config, account }: { config: ApiConfig | null; account: AccountState }) {
+  if (config && config.accounts === false) {
+    return (
+      <section className="panel">
+        <h2>Account</h2>
+        <p className="muted">Accounts are not enabled on this OneSeat server (it needs ACCOUNT_ENC_KEY).</p>
+      </section>
+    );
+  }
+  if (account.accountKey && account.profile) return <Profile config={config} account={account} />;
+  if (account.accountKey && !account.error) return <p className="muted">Loading your account…</p>;
+  return (
+    <section className="panel">
+      <h2>Your OneSeat account</h2>
+      <p className="muted">
+        One real person, one account. Verify once with Self (one passport scan) and use the same account on any
+        device and in Telegram.
+      </p>
+      {account.error && <p className="warn">{account.error}</p>}
+      <div className="forms">
+        <VerifyWithSelf onReady={account.login} />
+        <LoginWithKey onLogin={account.login} />
+      </div>
+    </section>
+  );
+}
+
+function VerifyWithSelf({ onReady }: { onReady: (key: string) => void }) {
+  const [reg, setReg] = useState<{ sessionId: string; scanUrl: string; deepLink: string } | null>(null);
+  const [status, setStatus] = useState<string | null>(null);
+  const [newKey, setNewKey] = useState<{ key: string; existing: boolean } | null>(null);
+  const [copied, setCopied] = useState(false);
+  const timer = useRef<number | undefined>(undefined);
+
+  useEffect(() => () => window.clearInterval(timer.current), []);
+
+  async function start() {
+    setStatus("Starting…");
+    setNewKey(null);
+    try {
+      const r = await api.registerStart();
+      setReg(r);
+      setStatus("Scan the QR with the Self app. This page updates by itself.");
+      window.clearInterval(timer.current);
+      timer.current = window.setInterval(async () => {
+        try {
+          const s = await api.registerStatus(r.sessionId);
+          if (s.status === "ready") {
+            window.clearInterval(timer.current);
+            setReg(null);
+            setStatus(null);
+            setNewKey({ key: s.accountKey, existing: s.existing });
+          } else if (s.status !== "pending") {
+            window.clearInterval(timer.current);
+            setReg(null);
+            setStatus(s.reason || "The registration ended. Start again.");
+          }
+        } catch {
+          window.clearInterval(timer.current);
+          setReg(null);
+          setStatus("The registration session was lost. Start again.");
+        }
+      }, 4000);
+    } catch (e: any) {
+      setStatus(e.message === "rate_limited" ? "Too many attempts, try again in a few minutes." : "Could not reach Self right now. Try again.");
+    }
+  }
+
+  async function copy(key: string) {
+    await navigator.clipboard?.writeText(key).catch(() => undefined);
+    setCopied(true);
+  }
+
+  if (newKey) {
+    return (
+      <div className="form">
+        <h3>✅ {newKey.existing ? "Welcome back" : "You're verified"}</h3>
+        <p className="small">
+          <strong>Save this account key - it is how you log in anywhere</strong> (other devices, browsers, and
+          Telegram with <code>/link &lt;key&gt;</code>). Keep it private: it is your seat. It can never move funds
+          except to your own payout address.
+        </p>
+        <div className="keybox mono">{newKey.key}</div>
+        <div className="row">
+          <button onClick={() => copy(newKey.key)}>{copied ? "Copied" : "Copy key"}</button>
+          <button className="primary" onClick={() => onReady(newKey.key)}>I saved it, continue</button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="form">
+      <h3>Verify with Self</h3>
+      <p className="small muted">Creates your OneSeat account. One passport scan in the Self app, no wallet needed.</p>
+      {reg ? (
+        <div className="qr">
+          <img src={reg.scanUrl} alt="Scan with the Self app" width={220} height={220} />
+          <a href={reg.deepLink} target="_blank" rel="noreferrer">On your phone? Open the Self app</a>
+        </div>
+      ) : (
+        <button className="primary" onClick={start}>Verify with Self</button>
+      )}
+      {status && <p className="small status">{status}</p>}
+    </div>
+  );
+}
+
+function LoginWithKey({ onLogin }: { onLogin: (key: string) => void }) {
+  const [key, setKey] = useState("");
+  return (
+    <div className="form">
+      <h3>Log in with account key</h3>
+      <p className="small muted">Already verified on another device? Paste your account key.</p>
+      <input value={key} onChange={(e) => setKey(e.target.value.trim())} placeholder="account key" autoComplete="off" />
+      <button className="primary" disabled={key.length < 20} onClick={() => onLogin(key)}>Log in</button>
+    </div>
+  );
+}
+
+function Profile({ config, account }: { config: ApiConfig | null; account: AccountState }) {
+  const p = account.profile!;
+  const key = account.accountKey!;
+  const [payout, setPayout] = useState(p.payoutAddress ?? "");
+  const [msg, setMsg] = useState<string | null>(null);
+  const [showKey, setShowKey] = useState(false);
+  const dec = config?.usdc.decimals ?? 6;
+
+  async function savePayout() {
+    if (payout && !isAddress(payout)) return setMsg("That is not a valid address.");
+    try {
+      const r = await api.setPayout(key, payout || null);
+      account.setProfile(r.account);
+      setMsg("✅ Payout address saved. Prizes are swept there automatically.");
+    } catch (e: any) {
+      setMsg(`⚠️ ${e.message}`);
+    }
+  }
+
+  async function sweep() {
+    setMsg("Sweeping…");
+    try {
+      const r = await api.sweep(key);
+      setMsg(r.swept && r.swept.length ? `✅ Sent ${r.swept.length} transfer(s) to your payout address.` : "Nothing to sweep right now.");
+      await account.refresh();
+    } catch (e: any) {
+      setMsg(`⚠️ ${e.message}`);
+    }
+  }
+
+  return (
+    <section className="panel">
+      <h2>Your OneSeat account</h2>
+      <p className="mono">agent {p.agentAddress} · id {p.agentId}</p>
+      <div className="cards">
+        <div className="card"><h3>{p.stats.entries}</h3><p>giveaway entries</p></div>
+        <div className="card"><h3>{p.stats.votes}</h3><p>poll votes</p></div>
+        <div className="card"><h3>{p.stats.wins}</h3><p>prizes won</p></div>
+      </div>
+
+      <div className="forms">
+        <div className="form">
+          <h3>Payout address</h3>
+          <p className="small muted">
+            Your own wallet. Prizes land on your OneSeat agent wallet and are swept here right away; OneSeat never
+            holds your funds.
+          </p>
+          <input value={payout} onChange={(e) => setPayout(e.target.value.trim())} placeholder="0x…" />
+          <div className="row">
+            <button className="primary" onClick={savePayout}>Save payout address</button>
+            <button disabled={!p.payoutAddress} onClick={sweep}>Sweep now</button>
+          </div>
+          {p.stats.heldWinnings.length > 0 && (
+            <p className="small warn">
+              Waiting to be swept:{" "}
+              {p.stats.heldWinnings.map((w) => `${formatUnits(BigInt(w.amount), dec)} (giveaway #${w.giveawayId})`).join(", ")}
+              {!p.payoutAddress && " - set a payout address to receive it."}
+            </p>
+          )}
+        </div>
+
+        <div className="form">
+          <h3>Telegram</h3>
+          <p className="small muted">
+            {p.telegramLinked ? "✅ Linked." : "Not linked yet."} DM the OneSeat bot <code>/link &lt;account key&gt;</code>{" "}
+            to join group giveaways and polls with one tap.
+          </p>
+          <button onClick={() => setShowKey((s) => !s)}>{showKey ? "Hide account key" : "Show account key"}</button>
+          {showKey && <div className="keybox mono">{key}</div>}
+          <button onClick={account.logout}>Log out of this browser</button>
+        </div>
+      </div>
+      {msg && <p className="status">{msg}</p>}
+      <p className="muted small">
+        Trust model: OneSeat keeps your Self identity key encrypted so your account works on any device. That is custody
+        of your identity, not your money: prizes are swept to your payout address. Agent {short(p.agentAddress)}.
+      </p>
+    </section>
+  );
+}

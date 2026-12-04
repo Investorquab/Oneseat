@@ -91,3 +91,17 @@ input, select { font: inherit; padding: 0.5rem 0.7rem; border: 1px solid var(--b
 .form h3 { margin: 0; }
 .form label { display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.85rem; font-weight: 600; color: var(--muted); }
 .status { margin-top: 1rem; font-weight: 600; }
+
+/* Accounts */
+button:not(.primary):not(nav button):not(.vote) {
+  font: inherit; font-weight: 600; background: #eef5e4; color: var(--ink); border: 1px solid var(--border);
+  padding: 0.5rem 1rem; border-radius: 999px; cursor: pointer;
+}
+button:disabled { opacity: 0.5; cursor: not-allowed; }
+.qr { display: flex; flex-direction: column; align-items: center; gap: 0.6rem; }
+.qr img { border-radius: 0.6rem; border: 1px solid var(--border); background: #fff; }
+.keybox { background: #fbfdf7; border: 1px dashed var(--lime-deep); border-radius: 0.6rem; padding: 0.7rem; color: var(--ink); user-select: all; }
+.row-actions { display: flex; flex-direction: column; align-items: flex-end; gap: 0.5rem; }
+.bar-row:has(.vote) { grid-template-columns: 7rem 1fr 2rem 3.6rem; }
+button.vote { font: inherit; font-size: 0.78rem; font-weight: 700; background: var(--lime); color: var(--ink);
+  border: none; border-radius: 999px; padding: 0.2rem 0.6rem; cursor: pointer; }
