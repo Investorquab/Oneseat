@@ -35,8 +35,21 @@ export function hasSeat(nullifier: string): boolean {
 
 // ---- Enter a giveaway (off-chain tap) ----------------------------------------------------------
 
-export async function enterGiveaway(giveawayId: number, agent: ActingAgent): Promise<Result> {
-  if (!db.hasSeat(agent.nullifier)) return { ok: false, reason: "no_seat" };
+/**
+ * Participation options. The x402 agent path requires a paid seat; OneSeat Accounts (Self-verified at
+ * registration, one per nullifier) take part without one, so they pass `requireSeat: false`.
+ */
+export interface ParticipateOpts {
+  requireSeat?: boolean;
+}
+
+/** The acting agent for a OneSeat Account: its nullifier plus the agent wallet the operator commits. */
+export function actingFromAccount(a: { nullifier: string; agentAddress: `0x${string}`; agentId: string }): ActingAgent {
+  return { nullifier: a.nullifier, address: a.agentAddress, agentId: a.agentId };
+}
+
+export async function enterGiveaway(giveawayId: number, agent: ActingAgent, opts: ParticipateOpts = {}): Promise<Result> {
+  if ((opts.requireSeat ?? true) && !db.hasSeat(agent.nullifier)) return { ok: false, reason: "no_seat" };
   const g = await chain.getGiveaway(BigInt(giveawayId));
   if (g.state !== GiveawayState.Open) return { ok: false, reason: "not_open" };
   if (g.entryMode !== EntryMode.OffChainTap) return { ok: false, reason: "not_tap_mode" };
@@ -60,8 +73,13 @@ export async function flushEntries(giveawayId: number): Promise<Result> {
 
 // ---- Vote in a poll (off-chain tap) ------------------------------------------------------------
 
-export async function voteInPoll(pollId: number, agent: ActingAgent, option: number): Promise<Result> {
-  if (!db.hasSeat(agent.nullifier)) return { ok: false, reason: "no_seat" };
+export async function voteInPoll(
+  pollId: number,
+  agent: ActingAgent,
+  option: number,
+  opts: ParticipateOpts = {}
+): Promise<Result> {
+  if ((opts.requireSeat ?? true) && !db.hasSeat(agent.nullifier)) return { ok: false, reason: "no_seat" };
   const p = await chain.getPoll(BigInt(pollId));
   if (p.closed) return { ok: false, reason: "closed" };
   if (p.mode !== PollMode.OffChainTap) return { ok: false, reason: "not_tap_mode" };
@@ -193,5 +211,5 @@ export async function hostPoll(args: {
 }
 
 export function stats() {
-  return { seats: db.seatCount(), network: config.network };
+  return { seats: db.seatCount(), accounts: db.accountCount(), network: config.network };
 }
