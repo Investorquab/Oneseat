@@ -67,7 +67,7 @@ export async function flushEntries(giveawayId: number): Promise<Result> {
   const addresses = pending.map((p) => p.address as `0x${string}`);
   const tx = await chain.commitEntrants(BigInt(giveawayId), addresses);
   await chain.waitForTx(tx);
-  db.markEntriesCommitted(giveawayId, tx);
+  db.markEntriesCommitted(giveawayId, tx, pending.map((p) => p.nullifier));
   return { ok: true, committed: addresses.length, tx };
 }
 
@@ -96,7 +96,7 @@ export async function flushVotes(pollId: number): Promise<Result> {
   const options = pending.map((p) => p.option);
   const tx = await chain.commitVotes(BigInt(pollId), voters, options);
   await chain.waitForTx(tx);
-  db.markVotesCommitted(pollId, tx);
+  db.markVotesCommitted(pollId, tx, pending.map((p) => p.nullifier));
   return { ok: true, committed: voters.length, tx };
 }
 

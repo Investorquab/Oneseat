@@ -38,6 +38,23 @@ describe("tap entries", () => {
     expect(db.addTapEntry(2, "nA", "0xA")).toBe(true);
     expect(db.addTapEntry(3, "nA", "0xA")).toBe(true); // same person can enter a different giveaway
   });
+
+  it("commits pending entries in arrival order, not nullifier order (FirstN fairness)", () => {
+    const gid = 9;
+    db.addTapEntry(gid, "999", "0xFirst");
+    db.addTapEntry(gid, "100", "0xSecond");
+    db.addTapEntry(gid, "500", "0xThird");
+    expect(db.pendingEntries(gid).map((e) => e.address)).toEqual(["0xFirst", "0xSecond", "0xThird"]);
+  });
+
+  it("only marks the entries that were sent as committed", () => {
+    const gid = 10;
+    db.addTapEntry(gid, "a1", "0xA1");
+    const sent = db.pendingEntries(gid).map((e) => e.nullifier);
+    db.addTapEntry(gid, "a2", "0xA2"); // arrives while the commit tx is mining
+    db.markEntriesCommitted(gid, "0xtx", sent);
+    expect(db.pendingEntries(gid).map((e) => e.nullifier)).toEqual(["a2"]);
+  });
 });
 
 describe("tap votes", () => {
