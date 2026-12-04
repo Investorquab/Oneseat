@@ -1,0 +1,7 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "vite",
+  "installCommand": "pnpm install --config.confirmModulesPurge=false",
+  "buildCommand": "pnpm --filter @oneseat/web build",
+  "outputDirectory": "web/dist"
+}
