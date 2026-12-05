@@ -56,7 +56,10 @@ describe("tap votes", () => {
 describe("meta", () => {
   it("stores giveaway and poll labels", () => {
     db.setGiveawayMeta(1, "Launch passes", "50 passes for the launch");
-    expect(db.getGiveawayMeta(1)).toEqual({ title: "Launch passes", description: "50 passes for the launch" });
+    expect(db.getGiveawayMeta(1)).toMatchObject({ title: "Launch passes", description: "50 passes for the launch", visibility: "public" });
+    // A private giveaway stores a share token the public view never exposes.
+    db.setGiveawayMeta(2, "VIP drop", "", { visibility: "private", joinToken: "tok123", host: "0xabc" });
+    expect(db.getGiveawayMeta(2)).toMatchObject({ visibility: "private", joinToken: "tok123", host: "0xabc" });
     db.setPollMeta(1, "Best feature?", ["A", "B", "C"]);
     expect(db.getPollMeta(1)).toEqual({ question: "Best feature?", options: ["A", "B", "C"] });
   });

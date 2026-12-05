@@ -28,6 +28,10 @@ const acting = (req: Request): service.ActingAgent => {
   return { nullifier: a.nullifier, address: a.address as `0x${string}`, agentId: a.agentId };
 };
 
+/** The private-giveaway join token, from the share link: header `x-oneseat-join-token` or `?t=`. */
+const joinTokenOf = (req: Request): string | undefined =>
+  (req.header("x-oneseat-join-token") || (typeof req.query.t === "string" ? req.query.t : "")) || undefined;
+
 export interface AppOptions {
   /** Injected in tests; defaults to the live Self registration flow. */
   registration?: RegistrationManager;
@@ -133,7 +137,10 @@ export function createApp(opts: AppOptions = {}) {
   // carry one are handled by the account route, everything else falls through to the agent route.
   app.post("/api/giveaways/:id/enter", accountRoute, requireAccount(), async (req, res) => {
     const r = await safe(() =>
-      service.enterGiveaway(Number(req.params.id), service.actingFromAccount(accountOf(req)), { requireSeat: false })
+      service.enterGiveaway(Number(req.params.id), service.actingFromAccount(accountOf(req)), {
+        requireSeat: false,
+        joinToken: joinTokenOf(req),
+      })
     );
     res.status(r.ok ? 200 : 400).json(r);
   });
@@ -142,7 +149,25 @@ export function createApp(opts: AppOptions = {}) {
   // succeeds (a failed entry returns >= 400 and the middleware cancels settlement). The account-key web
   // path above stays free.
   app.post("/api/giveaways/:id/enter", requireHuman(), entryPaymentMiddleware(), async (req, res) => {
-    const r = await service.enterGiveaway(Number(req.params.id), acting(req));
+    const r = await service.enterGiveaway(Number(req.params.id), acting(req), { joinToken: joinTokenOf(req) });
+    res.status(r.ok ? 200 : 400).json(r);
+  });
+
+  // ---- host sets a giveaway public/private (signed by the on-chain host) ----
+  app.post("/api/giveaways/:id/meta", async (req, res) => {
+    const b = (req.body ?? {}) as { visibility?: string; title?: string; description?: string; address?: string; signature?: string };
+    const visibility = b.visibility === "private" ? "private" : "public";
+    if (!b.address || !b.signature) return res.status(400).json({ ok: false, reason: "address_and_signature_required" });
+    const r = await safe(() =>
+      service.setGiveawayVisibility({
+        id: Number(req.params.id),
+        address: b.address as `0x${string}`,
+        signature: b.signature as `0x${string}`,
+        title: b.title,
+        description: b.description,
+        visibility,
+      })
+    );
     res.status(r.ok ? 200 : 400).json(r);
   });
 

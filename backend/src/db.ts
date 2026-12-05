@@ -111,6 +111,20 @@ CREATE TABLE IF NOT EXISTS kv (
 );
 `);
 
+// Migrations: add columns to existing tables without dropping data.
+function addColumn(table: string, col: string, def: string) {
+  const cols = db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[];
+  if (!cols.some((c) => c.name === col)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${def}`);
+}
+// Private vs public giveaways: visibility + a secret join token (link-gated), the on-chain host that set
+// it, and (for Telegram-private ones) the group it belongs to and the block it was created at (for the
+// membership snapshot that keeps a brand-new member out).
+addColumn("giveaway_meta", "visibility", "TEXT NOT NULL DEFAULT 'public'");
+addColumn("giveaway_meta", "join_token", "TEXT");
+addColumn("giveaway_meta", "host", "TEXT");
+addColumn("giveaway_meta", "tg_chat_id", "TEXT");
+addColumn("giveaway_meta", "created_block", "INTEGER");
+
 const now = () => Date.now();
 
 // ---- seats -------------------------------------------------------------------------------------
@@ -152,21 +166,61 @@ export function seatCount(): number {
 }
 
 // ---- meta --------------------------------------------------------------------------------------
-const _upsertGiveawayMeta = db.prepare(
-  "INSERT OR REPLACE INTO giveaway_meta (id, title, description, created_at) VALUES (?, ?, ?, ?)"
-);
+const _upsertGiveawayMeta = db.prepare(`
+  INSERT INTO giveaway_meta (id, title, description, visibility, join_token, host, tg_chat_id, created_block, created_at)
+  VALUES (@id, @title, @description, @visibility, @join_token, @host, @tg_chat_id, @created_block, @created_at)
+  ON CONFLICT(id) DO UPDATE SET
+    title = excluded.title, description = excluded.description, visibility = excluded.visibility,
+    join_token = excluded.join_token, host = excluded.host, tg_chat_id = excluded.tg_chat_id,
+    created_block = excluded.created_block
+`);
 const _getGiveawayMeta = db.prepare("SELECT * FROM giveaway_meta WHERE id = ?");
 const _upsertPollMeta = db.prepare(
   "INSERT OR REPLACE INTO poll_meta (id, question, options_json, created_at) VALUES (?, ?, ?, ?)"
 );
 const _getPollMeta = db.prepare("SELECT * FROM poll_meta WHERE id = ?");
 
-export function setGiveawayMeta(id: number, title: string, description: string) {
-  _upsertGiveawayMeta.run(id, title, description, now());
+export type Visibility = "public" | "private";
+export interface GiveawayMeta {
+  title: string;
+  description: string;
+  visibility: Visibility;
+  joinToken: string | null;
+  host: string | null;
+  tgChatId: string | null;
+  createdBlock: number | null;
 }
-export function getGiveawayMeta(id: number): { title: string; description: string } | undefined {
+
+export function setGiveawayMeta(
+  id: number,
+  title: string,
+  description = "",
+  access: Partial<Pick<GiveawayMeta, "visibility" | "joinToken" | "host" | "tgChatId" | "createdBlock">> = {}
+) {
+  _upsertGiveawayMeta.run({
+    id,
+    title,
+    description,
+    visibility: access.visibility ?? "public",
+    join_token: access.joinToken ?? null,
+    host: access.host ?? null,
+    tg_chat_id: access.tgChatId ?? null,
+    created_block: access.createdBlock ?? null,
+    created_at: now(),
+  });
+}
+export function getGiveawayMeta(id: number): GiveawayMeta | undefined {
   const r = _getGiveawayMeta.get(id) as any;
-  return r ? { title: r.title, description: r.description } : undefined;
+  if (!r) return undefined;
+  return {
+    title: r.title,
+    description: r.description ?? "",
+    visibility: (r.visibility || "public") as Visibility,
+    joinToken: (r.join_token ?? null) as string | null,
+    host: (r.host ?? null) as string | null,
+    tgChatId: (r.tg_chat_id ?? null) as string | null,
+    createdBlock: (r.created_block ?? null) as number | null,
+  };
 }
 export function setPollMeta(id: number, question: string, options: string[]) {
   _upsertPollMeta.run(id, question, JSON.stringify(options), now());

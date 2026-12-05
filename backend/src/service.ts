@@ -1,4 +1,5 @@
-import { parseUnits } from "viem";
+import { parseUnits, verifyMessage } from "viem";
+import { randomBytes } from "node:crypto";
 import * as db from "./db.js";
 import * as chain from "./chain.js";
 import { config } from "./config.js";
@@ -38,6 +39,51 @@ export function recordJoinTx(nullifier: string, tx: string): void {
   db.setSeatJoinTx(nullifier, tx);
 }
 
+const ZERO = "0x0000000000000000000000000000000000000000";
+function newJoinToken(): string {
+  return randomBytes(16).toString("base64url");
+}
+/** The canonical message a giveaway host signs to register its visibility and title with the backend. */
+export function giveawayMetaMessage(id: number, visibility: "public" | "private"): string {
+  return `OneSeat: register giveaway #${id} as ${visibility}`;
+}
+
+/**
+ * The on-chain host of a giveaway sets its title/description and makes it public or private, proven by a
+ * wallet signature over {@link giveawayMetaMessage}. A private giveaway gets a one-time share token (the
+ * link secret); going public clears it. Only the host (g.host) can do this.
+ */
+export async function setGiveawayVisibility(args: {
+  id: number;
+  address: `0x${string}`;
+  signature: `0x${string}`;
+  title?: string;
+  description?: string;
+  visibility: "public" | "private";
+}): Promise<{ ok: true; visibility: "public" | "private"; joinToken?: string } | { ok: false; reason: string }> {
+  const g = await chain.getGiveaway(BigInt(args.id));
+  if (!g || g.host.toLowerCase() === ZERO) return { ok: false, reason: "no_giveaway" };
+  if (g.host.toLowerCase() !== args.address.toLowerCase()) return { ok: false, reason: "not_host" };
+  const valid = await verifyMessage({
+    address: args.address,
+    message: giveawayMetaMessage(args.id, args.visibility),
+    signature: args.signature,
+  });
+  if (!valid) return { ok: false, reason: "bad_signature" };
+  const existing = db.getGiveawayMeta(args.id);
+  let joinToken = existing?.joinToken ?? null;
+  if (args.visibility === "private") joinToken = joinToken ?? newJoinToken();
+  else joinToken = null;
+  const block = await chain.currentBlock();
+  db.setGiveawayMeta(
+    args.id,
+    (args.title ?? existing?.title ?? `Giveaway #${args.id}`).slice(0, 120),
+    (args.description ?? existing?.description ?? "").slice(0, 400),
+    { visibility: args.visibility, joinToken, host: args.address, createdBlock: Number(block) }
+  );
+  return { ok: true, visibility: args.visibility, joinToken: joinToken ?? undefined };
+}
+
 // ---- Enter a giveaway (off-chain tap) ----------------------------------------------------------
 
 /**
@@ -46,6 +92,8 @@ export function recordJoinTx(nullifier: string, tx: string): void {
  */
 export interface ParticipateOpts {
   requireSeat?: boolean;
+  /** For a private giveaway, the secret join token from the share link; required to enter. */
+  joinToken?: string;
 }
 
 /** The acting agent for a OneSeat Account: its nullifier plus the agent wallet the operator commits. */
@@ -55,6 +103,11 @@ export function actingFromAccount(a: { nullifier: string; agentAddress: `0x${str
 
 export async function enterGiveaway(giveawayId: number, agent: ActingAgent, opts: ParticipateOpts = {}): Promise<Result> {
   if ((opts.requireSeat ?? true) && !db.hasSeat(agent.nullifier)) return { ok: false, reason: "no_seat" };
+  // Private giveaways are link-gated: the entrant must present the secret join token from the share link.
+  const meta = db.getGiveawayMeta(giveawayId);
+  if (meta?.visibility === "private" && (!opts.joinToken || opts.joinToken !== meta.joinToken)) {
+    return { ok: false, reason: "private" };
+  }
   const g = await chain.getGiveaway(BigInt(giveawayId));
   if (g.state !== GiveawayState.Open) return { ok: false, reason: "not_open" };
   if (g.entryMode !== EntryMode.OffChainTap) return { ok: false, reason: "not_tap_mode" };
@@ -144,6 +197,8 @@ export async function giveawayView(id: number) {
     entrantCount: Number(g.entrantCount),
     title: meta?.title,
     description: meta?.description,
+    // Visibility only (never the join token): the web hides private giveaways from the public list.
+    visibility: meta?.visibility ?? "public",
   };
 }
 
