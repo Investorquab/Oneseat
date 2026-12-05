@@ -159,13 +159,32 @@ function Pass({ seats }: { seats: number | null }) {
   );
 }
 
+const reduceMotion = () =>
+  typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
 function Node({ x, y, w, title, sub, accent }: { x: number; y: number; w: number; title: string; sub?: string; accent?: boolean }) {
   return (
     <g>
-      <rect x={x} y={y} width={w} height={76} rx={14} fill={accent ? "#c7ef3b" : "#ffffff"} stroke="#15180f" strokeWidth={1.5} />
+      <rect
+        x={x} y={y} width={w} height={76} rx={14}
+        fill={accent ? "#c7ef3b" : "#ffffff"} stroke="#15180f" strokeWidth={1.5}
+        className={accent ? "dnode-accent" : undefined}
+      />
       <text x={x + w / 2} y={sub ? y + 34 : y + 44} textAnchor="middle" fontFamily="Inter, sans-serif" fontSize={15} fontWeight={600} fill="#15180f">{title}</text>
       {sub && <text x={x + w / 2} y={y + 54} textAnchor="middle" fontFamily="ui-monospace, monospace" fontSize={11} fill={accent ? "#1a2104" : "#6d7566"}>{sub}</text>}
     </g>
+  );
+}
+
+/** A lime pulse that travels a straight segment, giving the flow motion (skipped under reduced motion). */
+function Pulse({ x1, y1, x2, y2, begin, dur = 1.5 }: { x1: number; y1: number; x2: number; y2: number; begin: number; dur?: number }) {
+  if (reduceMotion()) return null;
+  return (
+    <circle cx={x1} cy={y1} r={3.6} fill="#9fd411">
+      <animate attributeName="cx" from={x1} to={x2} dur={`${dur}s`} begin={`${begin}s`} repeatCount="indefinite" />
+      <animate attributeName="cy" from={y1} to={y2} dur={`${dur}s`} begin={`${begin}s`} repeatCount="indefinite" />
+      <animate attributeName="opacity" values="0;1;1;0" dur={`${dur}s`} begin={`${begin}s`} repeatCount="indefinite" />
+    </circle>
   );
 }
 
@@ -173,6 +192,7 @@ function ArchitectureDiagram() {
   const lbl = (x: number, t: string) => (
     <text x={x} y={58} textAnchor="middle" fontFamily="ui-monospace, monospace" fontSize={11} fill="#6d7566">{t}</text>
   );
+  const seg: [number, number][] = [[176, 204], [374, 402], [572, 600], [770, 798]];
   return (
     <svg viewBox="0 0 960 240" role="img" aria-label="OneSeat request flow: agent, Self gate, x402, API, Celo">
       <defs>
@@ -180,10 +200,7 @@ function ArchitectureDiagram() {
         <marker id="arrRed" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 Z" fill="#c0392b" /></marker>
       </defs>
       {lbl(191, "request")} {lbl(389, "verified")} {lbl(587, "fee paid")} {lbl(785, "record")}
-      <line x1="176" y1="108" x2="204" y2="108" stroke="#15180f" strokeWidth="1.5" markerEnd="url(#arr)" />
-      <line x1="374" y1="108" x2="402" y2="108" stroke="#15180f" strokeWidth="1.5" markerEnd="url(#arr)" />
-      <line x1="572" y1="108" x2="600" y2="108" stroke="#15180f" strokeWidth="1.5" markerEnd="url(#arr)" />
-      <line x1="770" y1="108" x2="798" y2="108" stroke="#15180f" strokeWidth="1.5" markerEnd="url(#arr)" />
+      {seg.map(([a, b], i) => <line key={i} x1={a} y1={108} x2={b} y2={108} stroke="#15180f" strokeWidth="1.5" markerEnd="url(#arr)" />)}
       <Node x={8} y={70} w={168} title="Agent" sub="human-backed" />
       <Node x={206} y={70} w={168} title="Self Agent ID" sub="proves the human" />
       <Node x={404} y={70} w={168} title="x402" sub="0.10 join · 0.02 enter" accent />
@@ -192,11 +209,13 @@ function ArchitectureDiagram() {
       <path d="M290,146 L290,186" stroke="#c0392b" strokeWidth="1.5" strokeDasharray="4 4" markerEnd="url(#arrRed)" />
       <rect x={232} y={190} width={116} height={30} rx={15} fill="#f8e6e3" stroke="#efc9c3" />
       <text x={290} y={209} textAnchor="middle" fontFamily="ui-monospace, monospace" fontSize={11} fontWeight={600} fill="#c0392b">401 · no ID</text>
+      {seg.map(([a, b], i) => <Pulse key={`p${i}`} x1={a} y1={108} x2={b} y2={108} begin={i * 0.4} dur={1.4} />)}
     </svg>
   );
 }
 
 function LinkingDiagram() {
+  const fans: [number, string, string][] = [[28, "Web app", "one tap"], [100, "Telegram bot", "/link <key>"], [172, "Agent", "signed request"]];
   const surface = (y: number, t: string, s: string) => (
     <g>
       <line x1="572" y1="128" x2="748" y2={y + 28} stroke="#9fd411" strokeWidth="1.6" />
@@ -213,10 +232,11 @@ function LinkingDiagram() {
       <Node x={8} y={90} w={168} title="Passport" sub="one scan" />
       <Node x={206} y={90} w={168} title="Self nullifier" sub="one human" />
       <Node x={404} y={90} w={168} title="One seat" sub="bound to you" accent />
-      {surface(28, "Web app", "one tap")}
-      {surface(100, "Telegram bot", "/link <key>")}
-      {surface(172, "Agent", "signed request")}
+      {fans.map(([y, t, s]) => <g key={y}>{surface(y, t, s)}</g>)}
       <text x={660} y={238} textAnchor="middle" fontFamily="ui-monospace, monospace" fontSize={11} fill="#6d7566">same seat everywhere, never two</text>
+      <Pulse x1={176} y1={128} x2={204} y2={128} begin={0} dur={1.3} />
+      <Pulse x1={374} y1={128} x2={402} y2={128} begin={0.35} dur={1.3} />
+      {fans.map(([y], i) => <Pulse key={`f${y}`} x1={572} y1={128} x2={748} y2={y + 28} begin={0.7 + i * 0.3} dur={1.9} />)}
     </svg>
   );
 }

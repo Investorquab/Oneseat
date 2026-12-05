@@ -144,6 +144,8 @@ section.block.alt { background: var(--paper-2); border-top: 1px solid var(--line
 /* Illustration diagrams (architecture, linking) */
 .diagram { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius-lg); padding: clamp(1.1rem, 3vw, 2rem); box-shadow: var(--shadow); overflow-x: auto; }
 .diagram svg { width: 100%; min-width: 600px; height: auto; display: block; }
+@keyframes dglow { 0%, 100% { filter: drop-shadow(0 0 0 rgba(159, 212, 17, 0)); } 50% { filter: drop-shadow(0 0 7px rgba(159, 212, 17, 0.75)); } }
+.diagram .dnode-accent { animation: dglow 2.6s ease-in-out infinite; }
 
 /* How it serves - agent cards with chips (earmark-style) */
 .agent-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; }
