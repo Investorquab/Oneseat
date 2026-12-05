@@ -1,132 +1,314 @@
-# OneSeat - one verified person, one seat
+# OneSeat
 
-**Sybil-proof giveaways and polls on Celo, where each real person counts exactly once.**
+**One verified human, one seat.** OneSeat is a Self-gated, x402-metered access layer on Celo mainnet. A verified, human-backed agent gets exactly one seat and pays a tiny fee over x402 to be served, so a free giveaway or a community poll reaches real people instead of bots and multi-wallet farmers. Fifty wallets behind one person collapse to a single seat.
 
-Online giveaways, airdrops and community votes reward whoever controls the most wallets - captchas and
-snapshot tricks are gamed in minutes, so the reward flows to farmers, not the people a project wants to
-reach. OneSeat uses [**Self Agent ID**](https://docs.self.xyz/docs/agent-id/overview/) - an on-chain
-proof that one real, unique human stands behind an agent - so **fifty wallets collapse to one seat**. A
-host locks a prize or opens a poll; only verified, human-backed agents can claim once or vote once;
-winners are drawn provably-fair and anyone can recompute the result. Joining is a one-time **x402**
-payment on Celo.
+Built for the **Agents Open for Business** hackathon (Celo), **Self Agent ID: Verified Agent Payments** track. Live on Celo mainnet (chain `42220`).
 
-> Built for the **Agents Open for Business** hackathon (Celo) · **Self Agent ID: Verified Agent Payments** track.
+**Open the app: [one1seat.vercel.app](https://one1seat.vercel.app)** · **Telegram: [@oneseatbot](https://t.me/oneseatbot)** · **API: [oneseat-api.185-7-81-139.sslip.io](https://oneseat-api.185-7-81-139.sslip.io/api/health)**
+
+> ### What a judge can check in 2 minutes
+>
+> - **Use it now.** Open [one1seat.vercel.app](https://one1seat.vercel.app), sign in with Self (or an account key), and you land on a seat. The landing page shows the live on-chain settlements and the "how a seat is served" flow.
+> - **Identity changes who is served.** `requireHuman()` runs *before* the x402 paywall on `POST /api/join` and `POST /api/giveaways/:id/enter` ([`backend/src/api.ts`](backend/src/api.ts)) and [`backend/src/self.ts`](backend/src/self.ts)): no valid Self Agent ID → **401** at the door; verified but unpaid → **402**; verified and paid → a seat. The contracts re-check on-chain, so the rule holds even if the backend is bypassed.
+> - **Real x402 on Celo.** Join settles 0.10 USDC ([`0x4ee061c3…cf93ca62`](https://celoscan.io/tx/0x4ee061c38c2398f7c027fc784e76afffc239cab3b8f32f4cd44c1608cf93ca62)), entry settles 0.02 USDC ([`0x03009be3…f402945c`](https://celoscan.io/tx/0x03009be39cb824755843e3ecb5140f2c6cd04945a6a68da40a44fe25f402945c)) — both move USDC from the buyer to the registered PayTo, gasless for the agent (EIP-3009 via the Celo facilitator).
+> - **Verified identity + attribution.** ERC-8004 agent identity **agentId 10270** ([registration tx `0xd76dd71f…f23e9db3`](https://celoscan.io/tx/0xd76dd71f2dda6bb9f640c39957680ec35b482fb2aa18f5e2fe59e1b3f23e9db3)); every OneSeat transaction carries the ERC-8021 attribution tag **`celo_f5886810da35`**.
+
+![OneSeat landing page](docs/screenshots/landing.png)
+
+| | |
+| --- | --- |
+| App | [one1seat.vercel.app](https://one1seat.vercel.app) — landing, sign-in-first app, browse and enter giveaways and polls, host from your wallet, verify a draw in the browser |
+| Bot | [@oneseatbot](https://t.me/oneseatbot) — link a seat, host public or private giveaways, one-tap entry, polls |
+| Gate | `requireHuman()` (Self Agent ID signature) runs before the x402 paywall; unverified → 401, verified-unpaid → 402, verified-paid → a seat |
+| Payment | x402 on Celo: **0.10 USDC** to activate a seat, **0.02 USDC** to enter a giveaway; gasless for the agent (facilitator relays an EIP-3009 authorization) |
+| One seat | keyed on the Self **human nullifier** — many wallets or agents behind one person collapse to one seat, on-chain and in the backend |
+| Contracts | `OneSeatGiveaway` [`0xB7b3…3A6a`](https://celoscan.io/address/0xB7b375668C93510E134cd3451bA5E8a4376e3A6a), `OneSeatPoll` [`0xDD39…1f69`](https://celoscan.io/address/0xDD392779083C8AEd7c2fb85EfaefA0D0a1161f69), Self registry `0xaC3D…5944` (Celo mainnet) |
+| Stack | Node 22, TypeScript, Express, better-sqlite3, viem, grammY, React + Vite, Hardhat; `@selfxyz/agent-sdk`, `@x402/*`, `@celo/attribution-tags` |
 
 ---
 
-## How it works
+## Contents
 
-```
- Agent (human-backed)                    OneSeat backend                        Celo mainnet
- ─────────────────────                   ───────────────                        ────────────
-  POST /api/join  ── Self-signed ──▶  requireHuman()  ─ 401 if not a human-backed agent (the rejection)
-                                       x402 paywall    ─ 402 until a stablecoin fee is paid
-                                       record seat ────────────────▶ one seat per human NULLIFIER
-  POST /giveaways/1/enter ─ signed ─▶  seat? → queue entry        Giveaway/Poll contracts
-  POST /polls/1/vote      ─ signed ─▶  seat? → queue vote     commitEntrants / commitVotes (tagged ERC-8021)
-                                       watcher resolves ──────────▶ provably-fair draw, no-custody payout
-```
+1. [Why this exists](#why-this-exists)
+2. [What OneSeat does](#what-oneseat-does)
+3. [How a seat is served](#how-a-seat-is-served)
+4. [One human, one seat](#one-human-one-seat)
+5. [Provably-fair draws](#provably-fair-draws)
+6. [Public and private giveaways](#public-and-private-giveaways)
+7. [Commands](#commands)
+8. [Self Agent ID track — requirement trace](#self-agent-id-track--requirement-trace)
+9. [Architecture](#architecture)
+10. [Security and privacy](#security-and-privacy)
+11. [Run it locally](#run-it-locally)
+12. [Deploy](#deploy)
+13. [Celo mainnet addresses](#celo-mainnet-addresses)
+14. [Repository layout](#repository-layout)
+15. [Limitations](#limitations)
+16. [Credits and licence](#credits-and-licence)
 
-- **Identity is the gate.** Every join/enter/vote is verified with `SelfAgentVerifier`; an agent with no
-  valid Self Agent ID is rejected with **401**. The contracts independently re-check on-chain
-  (`SelfGated.humanOf`), so the rule holds even if the backend is bypassed.
-- **One seat per *person*, not per wallet.** Dedup is keyed on the Self **human nullifier**, so two
-  agents owned by the same human share a single seat. (The registry allows up to 10 agents per human on
-  mainnet - a per-wallet check would be wrong.)
-- **No custody.** Giveaway funds are locked in the vault and can only leave to verified winners or back
-  to the host. There is no admin withdraw path.
-- **Provably fair.** Random winners come from a *future* block hash with the entrant set fixed before
-  that block exists - recompute any draw yourself in the browser (the "Verify a draw" tab).
-- **x402 + attribution.** Joining is an x402 stablecoin payment on Celo; every on-chain write carries the
-  project's **ERC-8021** attribution tag.
+---
 
-## Monorepo
+## Why this exists
 
-| Package | What it is |
+A free giveaway draws a crowd of wallets, but only a few are real people. One person can spin up a hundred wallets, and bots enter drops at scale, so the prize goes to a farm, not a person, and a community poll gets stuffed. Captchas and snapshot tricks are gamed in minutes.
+
+The hard part was never sending the money or minting a prize. It is proving that a real, unique human stands behind each entry, and metering access so a service is not free to abuse. OneSeat closes that gap:
+
+- **Self Agent ID decides who is served.** The person scans their passport once in the Self app; their agent gets a verified identity on Celo and signs every request. No valid identity, no service.
+- **x402 meters every action.** Activating a seat and entering a giveaway each settle a tiny stablecoin payment on Celo, gasless for the agent.
+- **One human, one seat.** Participation is keyed on the Self human nullifier, so any number of wallets behind one person count once.
+
+OneSeat does not replace Self, x402 or Celo. It connects them, so a drop is fair.
+
+## What OneSeat does
+
+A **host** locks a prize (a giveaway) or opens a question (a poll). Only verified, human-backed agents can claim a seat and enter once or vote once. Winners are drawn provably-fair and anyone can recompute the result.
+
+| | |
 | --- | --- |
-| [`contracts/`](contracts) | Solidity: `OneSeatGiveaway`, `OneSeatPoll`, `SelfGated`, `ISelfAgentRegistry`. 29 Hardhat tests. |
-| [`backend/`](backend) | Node API + Telegram bot + chain-watcher: Self verification, x402 join, giveaway/poll orchestration. |
-| [`web/`](web) | Vite + React: browse giveaways/polls, host from your wallet, verify a draw in the browser. |
-| [`examples/agent/`](examples/agent) | A participant agent CLI that signs with a Self Agent ID to join/enter/vote. |
+| **Giveaways** | A host funds a prize in any supported token and sets a draw block. Each verified human enters once over x402. At the draw block the watcher resolves winners from a future block hash and pays out non-custodially. |
+| **Polls** | A host opens a question with options. Each verified human votes once. Tallies are one-per-person, not one-per-wallet. |
+| **Multi-currency prizes** | Prizes can be funded in **USDC, USDT, USAT** (6-decimal) or Celo local stablecoins **cUSD, cEUR, cKES, cNGN, cCOP, cGHS, cGBP** (18-decimal), each validated on-chain; funding and payout are token-agnostic. |
+| **Two surfaces** | The web app and the Telegram bot. The same seat links across both and any agent — never two per person. |
 
-## Self Agent ID track - requirement trace
+## How a seat is served
 
-| Requirement | Where it's met |
+Every join, enter and vote is a Self-signed request. The identity check runs first; the fee settles second; the seat (or entry, or vote) is recorded last.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant A as Agent (human-backed)
+    participant S as OneSeat backend
+    participant X as x402 facilitator (Celo)
+    participant C as Celo mainnet
+    A->>S: POST /api/join  (Self Agent ID signature)
+    S->>S: requireHuman()
+    Note over S: no valid Self ID → 401 (turned away)
+    S-->>A: 402 Payment Required (0.10 USDC)
+    A->>X: x402 payment (EIP-3009 authorization, gasless)
+    X->>C: settle USDC → PayTo
+    C-->>S: settlement confirmed
+    S->>S: record seat, keyed on the human nullifier
+    S-->>A: 200 — one seat
+    A->>S: POST /giveaways/:id/enter (signed) → 0.02 USDC → entry
+    C->>C: watcher resolves the draw from a future block hash → non-custodial payout
+```
+
+- **Identity is the gate.** `requireHuman()` ([`backend/src/self.ts`](backend/src/self.ts)) verifies the Self Agent ID signature and sets `req.agent`; it runs before `joinPaymentMiddleware()` / `entryPaymentMiddleware()` on the paid routes ([`backend/src/api.ts`](backend/src/api.ts)). The giveaway and poll contracts independently re-check the human on-chain, so the rule holds even if the backend is bypassed (defence in depth).
+- **x402 settles the fee.** [`backend/src/x402.ts`](backend/src/x402.ts) builds the paywall over `@x402/*`; the facilitator (`api.x402.celo.org`) relays the agent's EIP-3009 `transferWithAuthorization`, so the agent pays no CELO gas.
+- **The seat is recorded last.** The x402 settlement is captured only when the handler succeeds; a request that errors (≥400) never settles.
+
+## One human, one seat
+
+Self returns one **human nullifier** per person. OneSeat binds a single seat to it, then links that seat across the web app, the Telegram bot and any agent — the same one seat everywhere, never two.
+
+- Dedup is keyed on the nullifier, **not** the wallet. The Self registry allows up to 10 agents per human on mainnet, so a per-wallet check would be wrong: two agents owned by the same person share one seat and cannot enter twice.
+- On the web, a person signs in with Self (or an account key issued to a verified seat). In Telegram, `/link` ties the chat to the same seat. An autonomous agent signs its requests directly.
+
+## Provably-fair draws
+
+Winners come from a **future** block hash, with the entrant set fixed before that block exists, so neither the host nor OneSeat can pick the outcome after the fact. Anyone can recompute a resolved draw in the browser (the "See result" / "Verify a draw" view reads the entrant set and the block hash and replays the selection). Honest limit: this is a future-block draw, standard for on-chain draws at this scale, not a VRF — a block producer can influence a single hash. Use it for community-scale drops, not high-value lotteries.
+
+## Public and private giveaways
+
+- **Public** giveaways list on the site and anyone verified can enter.
+- **Private** giveaways are unlisted and open only from an invite link whose token gates entry (enforced in the backend, not just hidden in the UI).
+- **Telegram** giveaways default to private and refuse anyone who joined the group *after* the giveaway started, using a membership snapshot — a brand-new member cannot slip into a running private drop.
+
+## Commands
+
+**Telegram bot** ([@oneseatbot](https://t.me/oneseatbot)):
+
+| | |
 | --- | --- |
-| Agent registered with Self Agent ID on Celo mainnet (submit `agentId`) | Your OneSeat agent, registered via `@selfxyz/agent-sdk`; judges check `GET agent-api.self.xyz/api/agent/info/42220/<agentId>` |
-| ≥1 x402 payment through Celo's facilitator (submit the hash) | The join/activation - `backend/src/x402.ts` (facilitator `api.x402.celo.org`) |
-| **Identity changes what the product does** (link file+line) | `backend/src/api.ts` - `requireHuman()` gates join/enter/vote; `contracts/contracts/SelfGated.sol` `humanOf()` + `OneSeatGiveaway.enter()` enforce it on-chain |
-| Demo: verified agent paying + unverified turned away; two agents from the same person share one limit | `pnpm agent join` with/without a Self ID (401 vs seat); two agents, one passport → one seat (see `examples/agent`) |
-| ERC-8004 identity | Self Agent ID implements the ERC-8004 registries; register your agent before the deadline |
-| ERC-8021 attribution tag on counted txns | `backend/src/attribution.ts` + `chain.ts` (every operator write is tagged) |
-| Celo mainnet only; code written during the event; public repo | This repo, built during the event, mainnet config in `backend/.env.example` |
+| `/start` `/help` | welcome and the command menu (public/private, hosting) |
+| `/verify` | verify a seat with Self Agent ID |
+| `/link` | link this chat to your seat |
+| `/mykey` | show your account key (to sign in on the web) |
+| `/mystatus` | your seat and verification status |
+| `/giveaway` | browse and enter a giveaway |
+| `/newgiveaway` | host a giveaway (title, prize token, draw time, public or private) |
+| `/poll` `/newpoll` | vote in a poll / open a new one |
+| `/stats` | OneSeat activity |
 
-## Quick start (local, testnet, dev mode)
+**Participant agent CLI** ([`examples/agent`](examples/agent)) — signs with a Self Agent ID:
 
-No secrets needed - the backend runs with the Self gate on and x402 in dev mode.
+| | |
+| --- | --- |
+| `pnpm agent whoami` | show the agent's address and whether it is registered |
+| `pnpm agent join` | activate a seat (pays 0.10 USDC over x402) |
+| `pnpm agent enter <id>` | enter a giveaway (pays 0.02 USDC over x402) |
+| `pnpm agent vote <id> <option>` | vote in a poll |
+
+## Self Agent ID track — requirement trace
+
+| Requirement | Where it is met |
+| --- | --- |
+| **Agent registered with Self Agent ID on Celo mainnet** | The OneSeat agent is registered via `@selfxyz/agent-sdk`; its seat shows a Self `agentId`. Identity is checked by `requireHuman()` → `verifier.auth()` ([`backend/src/self.ts`](backend/src/self.ts)). |
+| **≥1 x402 payment through Celo's facilitator** | Join 0.10 USDC [`0x4ee061c3…cf93ca62`](https://celoscan.io/tx/0x4ee061c38c2398f7c027fc784e76afffc239cab3b8f32f4cd44c1608cf93ca62), entry 0.02 USDC [`0x03009be3…f402945c`](https://celoscan.io/tx/0x03009be39cb824755843e3ecb5140f2c6cd04945a6a68da40a44fe25f402945c) via [`backend/src/x402.ts`](backend/src/x402.ts) (facilitator `api.x402.celo.org`). |
+| **Identity changes what the product does** (file+line) | `requireHuman()` gates `POST /api/join` and `POST /api/giveaways/:id/enter` *before* the paywall ([`backend/src/api.ts`](backend/src/api.ts)); the contracts re-check the human on-chain. |
+| **Demo: verified agent paying + unverified turned away; two agents from one person share one seat** | `pnpm agent join` with / without a Self ID (401 vs seat); a second agent under the same passport shares the one seat ([`examples/agent`](examples/agent)). |
+| **ERC-8004 identity** | agentId **10270** in registry `0x8004A169FB4a3325136EB29fA0ceB6D2e539a432`, tokenURI [`/agent.json`](https://one1seat.vercel.app/agent.json), [registration tx `0xd76dd71f…`](https://celoscan.io/tx/0xd76dd71f2dda6bb9f640c39957680ec35b482fb2aa18f5e2fe59e1b3f23e9db3). |
+| **ERC-8021 attribution tag on counted txns** | Tag **`celo_f5886810da35`** applied via `@celo/attribution-tags` ([`backend/src/attribution.ts`](backend/src/attribution.ts), used by [`backend/src/chain.ts`](backend/src/chain.ts)) on every operator write. |
+| **Celo mainnet; built during the event; public repo** | This repo. Mainnet config in [`backend/.env.example`](backend/.env.example); addresses below. |
+
+## Architecture
+
+One Node process runs the Express API, the Telegram bot and the chain watcher; state is one SQLite file. A React/Vite app and a participant agent CLI talk to the API. Contracts enforce the rules on-chain.
+
+```mermaid
+flowchart LR
+    subgraph Clients
+      WEB[Web app<br/>React + Vite]
+      TG[Telegram<br/>grammY bot]
+      AG[Agent CLI<br/>Self-signed]
+    end
+    subgraph OneSeat backend
+      API[Express API<br/>requireHuman → x402 → seat]
+      WATCH[Chain watcher<br/>chunked backfill + checkpoint]
+      DB[(SQLite)]
+    end
+    subgraph Celo mainnet
+      SELF[Self Agent ID registry]
+      GIVE[OneSeatGiveaway]
+      POLL[OneSeatPoll]
+      X402[x402 facilitator]
+    end
+    WEB --> API
+    TG --> API
+    AG --> API
+    API --> SELF
+    API --> X402
+    API --> GIVE
+    API --> POLL
+    WATCH --> GIVE
+    WATCH --> POLL
+    API --- DB
+    WATCH --- DB
+    X402 --> GIVE
+```
+
+- **[`backend/`](backend)** — the Express API (`api.ts`), the Self gate (`self.ts`), the x402 paywall (`x402.ts`), chain reads/writes with the attribution tag (`chain.ts`), giveaway/poll orchestration (`service.ts`), the event watcher with a chunked backfill and a stored checkpoint (`events.ts`, so it never scans genesis-to-latest), the grammY bot (`bot.ts`) and the SQLite store (`db.ts`).
+- **[`web/`](web)** — the landing page and the sign-in-first app (browse and enter giveaways and polls, host from a wallet, verify a draw). Built with the tasteskill design kit; light editorial brand (Fraunces + Inter, lime accent).
+- **[`contracts/`](contracts)** — `OneSeatGiveaway`, `OneSeatPoll`, `SelfGated` and `ISelfAgentRegistry`, with Hardhat tests.
+- **[`examples/agent/`](examples/agent)** — a participant agent that signs with a Self Agent ID to join, enter and vote.
+
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the full design.
+
+## Security and privacy
+
+- **No custody, no admin withdraw.** Giveaway funds are locked in the vault and can only leave to verified winners or back to the host. There is no admin withdraw path.
+- **Keys stay with users.** OneSeat never asks for a private key, seed phrase, card or password. On the website a person takes part for free; the paying party is the autonomous agent over x402.
+- **Sybil resistance** comes from Self's passport-backed nullifier, enforced one-seat-per-nullifier both on-chain and in the service layer.
+- **Secrets** come from the environment; `.env` files are git-ignored and documented in `.env.example`. API keys never reach the frontend. See [docs/DEPLOY.md](docs/DEPLOY.md) and [docs/RUNBOOK.md](docs/RUNBOOK.md).
+- **Honest limits:** not independently audited — use small amounts. The draw uses a future block hash (not a VRF). Self mainnet verification needs a real passport scan, which limits how fast participants can be onboarded.
+
+## Run it locally
+
+Requirements: Node 22+, pnpm 10 (`corepack enable`). No secrets are needed to run with the Self gate on and x402 in dev mode.
 
 ```bash
 pnpm install
 ```
 
 ```bash
-# 1) Deploy the contracts to Celo Sepolia (needs a funded test key)
+# contracts — deploy to Celo Sepolia (needs a funded test key)
 cd contracts
-cp .env.example .env    # set PRIVATE_KEY and OPERATOR_ADDRESS
-pnpm deploy:sepolia     # writes deployments/celoSepolia.json
+cp .env.example .env     # PRIVATE_KEY, OPERATOR_ADDRESS
+pnpm deploy:sepolia      # writes deployments/celoSepolia.json
 ```
 
 ```bash
-# 2) Run the backend (point it at the deployed addresses)
+# backend — point it at the deployed addresses
 cd backend
-cp .env.example .env    # NETWORK=testnet, GIVEAWAY_ADDRESS, POLL_ADDRESS, OPERATOR_PRIVATE_KEY
-pnpm dev                # http://localhost:8080
+cp .env.example .env     # NETWORK=testnet, GIVEAWAY_ADDRESS, POLL_ADDRESS, OPERATOR_PRIVATE_KEY, ...
+pnpm dev                 # http://localhost:8080
 ```
 
 ```bash
-# 3) Run the web app
+# web app
 cd web
 echo "VITE_API_BASE=http://localhost:8080" > .env
-pnpm dev                # http://localhost:5173
+pnpm dev                 # http://localhost:5173
 ```
 
 ```bash
-# 4) Act as a participant (register a Self Agent ID first - see examples/agent/README.md)
+# act as a participant (register a Self Agent ID first — see examples/agent/README.md)
 cd examples/agent
-cp .env.example .env    # AGENT_PRIVATE_KEY, API_BASE
+cp .env.example .env     # AGENT_PRIVATE_KEY, API_BASE
 pnpm agent whoami
-pnpm agent join
+pnpm agent join          # 401 if unregistered; a seat once a Self Agent ID is registered
 pnpm agent enter 1
 ```
 
-### The demo moment
-Run `pnpm agent join` with an **unregistered** key → **401 rejected**. Register a Self Agent ID → the same
-call succeeds. Register a **second** agent under the **same passport** → it shares the one seat and can't
-enter twice. *Identity decides who gets served.*
+**The demo moment:** run `pnpm agent join` with an *unregistered* key → **401**. Register a Self Agent ID → the same call succeeds. Register a *second* agent under the *same passport* → it shares the one seat and cannot enter twice. Identity decides who gets served.
 
-## Going to mainnet
-
-See **[docs/RUNBOOK.md](docs/RUNBOOK.md)** for the full checklist (enroll on loops.house for the
-attribution tag, create the x402 API key + PayTo, register the Self Agent ID with a real passport, fund
-the operator, deploy, host). Deploy + hosting notes are in **[docs/DEPLOY.md](docs/DEPLOY.md)**.
-
-## Testing
+All tests (contracts + backend):
 
 ```bash
-pnpm --filter @oneseat/contracts test   # 29 tests: nullifier dedup, draws, no-custody, two-agents-one-seat
-pnpm --filter @oneseat/backend test     # seat / tap dedup
+pnpm test
 ```
 
-## Security & trust model
+Contract suites `OneSeatGiveaway` and `OneSeatPoll` (nullifier dedup, provably-fair draws, no-custody, two-agents-one-seat); backend suites `accounts`, `api.accounts`, `bot`, `db`, `hosting`, `registration`, `sweep`.
 
-- **No custody, no admin withdraw.** Vault funds leave only to verified winners or back to the host.
-- **Keys stay with users.** OneSeat never asks for a private key, seed phrase, card or password.
-- **Sybil resistance** comes from Self's passport-backed nullifier; OneSeat enforces one seat per
-  nullifier on-chain and in the service layer (defence in depth).
-- **Honest limits:** not independently audited; the random draw uses a future block hash (standard for
-  on-chain draws at this scale, not a VRF - a block producer can influence a single hash). Self mainnet
-  verification requires a real passport scan, which limits how many participants can be onboarded quickly.
+## Deploy
 
-## License
+[docs/DEPLOY.md](docs/DEPLOY.md) and [docs/RUNBOOK.md](docs/RUNBOOK.md) cover the full mainnet path: enroll on loops.house for the attribution tag, create the x402 PayTo, register the Self Agent ID with a real passport, fund the operator, deploy the contracts, and host the backend (behind HTTPS) and the web app. The API runs on a VPS and the web app on Vercel.
 
-MIT - see [LICENSE](./LICENSE).
+## Celo mainnet addresses
+
+Chain `42220`. Explorer: [celoscan.io](https://celoscan.io).
+
+| What | Address |
+| --- | --- |
+| `OneSeatGiveaway` | [`0xB7b375668C93510E134cd3451bA5E8a4376e3A6a`](https://celoscan.io/address/0xB7b375668C93510E134cd3451bA5E8a4376e3A6a) |
+| `OneSeatPoll` | [`0xDD392779083C8AEd7c2fb85EfaefA0D0a1161f69`](https://celoscan.io/address/0xDD392779083C8AEd7c2fb85EfaefA0D0a1161f69) |
+| Self Agent ID registry | `0xaC3DF9ABf80d0F5c020C06B04Cced27763355944` |
+| ERC-8004 IdentityRegistry | `0x8004A169FB4a3325136EB29fA0ceB6D2e539a432` (agentId **10270**, tokenURI [`/agent.json`](https://one1seat.vercel.app/agent.json)) |
+| Operator / agent wallet | `0x8270c894048426Bde44D902156aE5C0324AA7F4e` |
+| x402 PayTo (seller) | `0x00d1E86040d88397F4eB187c38dC527F6659e486` |
+| USDC (fee token) | `0xcebA9300f2b948710d2653dD7B07f33A8B32118C` |
+
+**Live proofs:**
+
+| Proof | Transaction |
+| --- | --- |
+| ERC-8004 agent registered (agentId 10270) | [`0xd76dd71f2dda6bb9f640c39957680ec35b482fb2aa18f5e2fe59e1b3f23e9db3`](https://celoscan.io/tx/0xd76dd71f2dda6bb9f640c39957680ec35b482fb2aa18f5e2fe59e1b3f23e9db3) |
+| x402 join — 0.10 USDC → PayTo | [`0x4ee061c38c2398f7c027fc784e76afffc239cab3b8f32f4cd44c1608cf93ca62`](https://celoscan.io/tx/0x4ee061c38c2398f7c027fc784e76afffc239cab3b8f32f4cd44c1608cf93ca62) |
+| x402 entry — 0.02 USDC → PayTo | [`0x03009be39cb824755843e3ecb5140f2c6cd04945a6a68da40a44fe25f402945c`](https://celoscan.io/tx/0x03009be39cb824755843e3ecb5140f2c6cd04945a6a68da40a44fe25f402945c) |
+| Attribution tag on counted writes | `celo_f5886810da35` (ERC-8021, `@celo/attribution-tags`) |
+
+## Repository layout
+
+```
+backend/     Express API, Self gate, x402 paywall, chain watcher, grammY bot, SQLite store
+  src/api.ts            routes (requireHuman → x402 → seat/entry/vote)
+  src/self.ts           Self Agent ID verification (requireHuman, nullifier)
+  src/x402.ts           x402 paywall (join + entry middleware, settlement)
+  src/chain.ts          chain reads/writes, ERC-8021 attribution tag
+  src/service.ts        giveaway/poll orchestration, private-link gating
+  src/events.ts         event watcher: chunked backfill + stored checkpoint
+  src/bot.ts            Telegram bot
+  src/db.ts             SQLite schema and migrations
+web/         landing page + sign-in-first app (React + Vite, tasteskill)
+contracts/   OneSeatGiveaway, OneSeatPoll, SelfGated, ISelfAgentRegistry (Hardhat)
+examples/    agent/  — participant agent CLI (Self-signed join/enter/vote)
+docs/        ARCHITECTURE.md, DEPLOY.md, RUNBOOK.md, DEMO.md, screenshots/
+```
+
+## Limitations
+
+- **Future-block draws, not a VRF.** A block producer can influence a single hash. Suitable for community-scale drops; not for high-value lotteries.
+- **Not independently audited.** Use small amounts.
+- **Onboarding speed.** Self mainnet verification needs a real passport scan, so participants cannot be onboarded in bulk instantly.
+- **One process, one SQLite file.** Fine for community scale; a much larger deployment would split the watcher from the API.
+- **Explorer rate limits.** Event backfill uses Forno as primary with an Alchemy fallback and a bounded block-range chunk, because public RPCs cap `eth_getLogs` ranges.
+
+## Credits and licence
+
+- **[Self Agent ID](https://docs.self.xyz/docs/agent-id/overview/)** (`@selfxyz/agent-sdk`) for human-backed agent identity; **x402** (`@x402/core`, `@x402/express`, `@x402/evm`, `@x402/fetch`) and the Celo x402 facilitator for metered payments; **[`@celo/attribution-tags`](https://www.npmjs.com/package/@celo/attribution-tags)** for the ERC-8021 tag.
+- Built with [grammY](https://grammy.dev), [Express](https://expressjs.com), [better-sqlite3](https://github.com/WiseLibs/better-sqlite3), [viem](https://viem.sh), [React](https://react.dev), [Vite](https://vite.dev) and [Hardhat](https://hardhat.org).
+- The web app and landing page use the tasteskill design kit (Fraunces + Inter).
+
+MIT licence — see [LICENSE](LICENSE).

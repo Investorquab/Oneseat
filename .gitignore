@@ -24,6 +24,8 @@ coverage/
 # Local data
 *.sqlite
 *.sqlite3
+*.sqlite-shm
+*.sqlite-wal
 *.db
 data/
 
