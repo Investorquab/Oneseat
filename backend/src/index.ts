@@ -27,7 +27,12 @@ async function main() {
   const stopWatcher = startWatcher(15_000, tg?.notifier);
   const bot = tg?.bot;
   if (bot) {
-    void bot.start({ onStart: (me) => console.log(`[bot] @${me.username} started`) });
+    // allowed_updates replaces the default set, so list every kind the bot uses. chat_member (needed for
+    // the private-giveaway membership snapshot) is NOT in the default set and the bot must be a group admin.
+    void bot.start({
+      allowed_updates: ["message", "edited_message", "callback_query", "my_chat_member", "chat_member"],
+      onStart: (me) => console.log(`[bot] @${me.username} started`),
+    });
   }
 
   const shutdown = () => {

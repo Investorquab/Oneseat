@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import * as db from "./db.js";
 import * as chain from "./chain.js";
 import { recordAccountWinnings, sweepAllHeld, type SweepChain, type SweepOutcome } from "./sweep.js";
@@ -16,6 +17,8 @@ export interface GiveawayLive {
   winnerCount: number;
   rule: number;
   drawBlock: bigint;
+  visibility: "public" | "private";
+  joinToken: string | null;
 }
 
 export interface ResolvedInfo {
@@ -57,8 +60,10 @@ export function handleGiveawayCreated(ev: {
   });
   if (!p) return undefined;
   db.setChatFor("giveaway", id, p.chat_id);
-  db.setGiveawayMeta(id, p.title, "Hosted from Telegram");
-  return { id, chatId: p.chat_id, title: p.title, token: ev.token, prize: ev.prize, winnerCount: ev.winnerCount, rule: ev.rule, drawBlock: ev.drawBlock };
+  const visibility = p.visibility === "private" ? "private" : "public";
+  const joinToken = visibility === "private" ? randomBytes(16).toString("base64url") : null;
+  db.setGiveawayMeta(id, p.title, "Hosted from Telegram", { visibility, joinToken, tgChatId: p.chat_id });
+  return { id, chatId: p.chat_id, title: p.title, token: ev.token, prize: ev.prize, winnerCount: ev.winnerCount, rule: ev.rule, drawBlock: ev.drawBlock, visibility, joinToken };
 }
 
 /** A Resolved event: record account winnings and return what to announce. */

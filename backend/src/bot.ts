@@ -209,6 +209,9 @@ export function createBot(): { bot: Bot; notifier: Notifier } | undefined {
     const winners = a.winners ? Number(a.winners) : 1;
     const chatTitle = (ctx.chat as { title?: string }).title;
     const title = a.title ? a.title.replace(/_/g, " ") : chatTitle ? `${chatTitle} giveaway` : "Telegram giveaway";
+    // Default private for a group: it stays in this group and only current members (at creation) can join.
+    // Pass visibility=public to also list it on the website.
+    const visibility = a.visibility === "public" ? "public" : "private";
 
     const prep = await service.prepareHostGiveaway({
       chatId: String(ctx.chat!.id),
@@ -219,6 +222,7 @@ export function createBot(): { bot: Bot; notifier: Notifier } | undefined {
       rule,
       durationBlocks: durationToBlocks(seconds, config.blockTimeSeconds),
       title,
+      visibility,
     }).catch((e) => ({ error: (e as { shortMessage?: string })?.shortMessage ?? "Could not reach the chain, try again." }));
     if ("error" in prep) return void ctx.reply("⚠️ " + prep.error);
 
@@ -323,13 +327,35 @@ export function createBot(): { bot: Bot; notifier: Notifier } | undefined {
     const a = linked(ctx.from.id);
     if (!a) return void ctx.answerCallbackQuery({ text: reasonText("not_linked", "enter"), show_alert: true });
     if (!(await memberOk(ctx))) return void ctx.answerCallbackQuery({ text: reasonText("not_member", "enter"), show_alert: true });
+    // Private giveaways are group-only and member-at-creation only (the membership snapshot).
+    const meta = db.getGiveawayMeta(id);
+    let joinToken: string | undefined;
+    if (meta?.visibility === "private") {
+      const chatId = ctx.chat ? String(ctx.chat.id) : "";
+      if (meta.tgChatId && meta.tgChatId !== chatId) {
+        return void ctx.answerCallbackQuery({ text: "This giveaway is private to another group.", show_alert: true });
+      }
+      const joined = db.tgJoinedAt(chatId, String(ctx.from.id));
+      if (joined && joined > meta.createdAt) {
+        return void ctx.answerCallbackQuery({ text: "Members only: you joined the group after this giveaway started.", show_alert: true });
+      }
+      joinToken = meta.joinToken ?? undefined;
+    }
     const r = await service
-      .enterGiveaway(id, service.actingFromAccount(a), { requireSeat: false })
+      .enterGiveaway(id, service.actingFromAccount(a), { requireSeat: false, joinToken })
       .catch((): service.Result => ({ ok: false, reason: "error" }));
     await ctx.answerCallbackQuery({
       text: r.ok ? "✅ You're in! Good luck." : reasonText(r.reason, "enter"),
       show_alert: true,
     });
+  });
+
+  // Membership snapshot: record when a user joins a group, so private giveaways can keep out newcomers.
+  bot.on("chat_member", (ctx) => {
+    const u = ctx.chatMember;
+    const joined = ["member", "administrator", "creator"].includes(u.new_chat_member.status);
+    const wasOut = ["left", "kicked"].includes(u.old_chat_member.status);
+    if (joined && wasOut) db.recordTgJoin(String(ctx.chat.id), String(u.new_chat_member.user.id));
   });
 
   bot.callbackQuery(/^pv:(\d+):(\d+)$/, async (ctx) => {

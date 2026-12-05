@@ -124,8 +124,34 @@ addColumn("giveaway_meta", "join_token", "TEXT");
 addColumn("giveaway_meta", "host", "TEXT");
 addColumn("giveaway_meta", "tg_chat_id", "TEXT");
 addColumn("giveaway_meta", "created_block", "INTEGER");
+addColumn("pending_giveaways", "visibility", "TEXT NOT NULL DEFAULT 'public'");
+
+// Telegram membership snapshot: when the bot sees a user join a group, record it. A private giveaway can
+// then refuse anyone whose join is later than the giveaway, so a brand-new member cannot slip in.
+db.exec(`
+CREATE TABLE IF NOT EXISTS tg_joins (
+  chat_id   TEXT NOT NULL,
+  user_id   TEXT NOT NULL,
+  joined_at INTEGER NOT NULL,
+  PRIMARY KEY (chat_id, user_id)
+);
+`);
 
 const now = () => Date.now();
+
+const _recordTgJoin = db.prepare(
+  "INSERT INTO tg_joins (chat_id, user_id, joined_at) VALUES (?, ?, ?) ON CONFLICT(chat_id, user_id) DO UPDATE SET joined_at = excluded.joined_at"
+);
+const _tgJoinedAt = db.prepare("SELECT joined_at FROM tg_joins WHERE chat_id = ? AND user_id = ?");
+/** Record (or refresh) when the bot saw a user join a group. */
+export function recordTgJoin(chatId: string, userId: string): void {
+  _recordTgJoin.run(chatId, userId, now());
+}
+/** When the bot last saw this user join the group, if ever. */
+export function tgJoinedAt(chatId: string, userId: string): number | undefined {
+  const r = _tgJoinedAt.get(chatId, userId) as { joined_at: number } | undefined;
+  return r?.joined_at;
+}
 
 // ---- seats -------------------------------------------------------------------------------------
 const _insertSeat = db.prepare(
@@ -189,6 +215,7 @@ export interface GiveawayMeta {
   host: string | null;
   tgChatId: string | null;
   createdBlock: number | null;
+  createdAt: number;
 }
 
 export function setGiveawayMeta(
@@ -220,6 +247,7 @@ export function getGiveawayMeta(id: number): GiveawayMeta | undefined {
     host: (r.host ?? null) as string | null,
     tgChatId: (r.tg_chat_id ?? null) as string | null,
     createdBlock: (r.created_block ?? null) as number | null,
+    createdAt: Number(r.created_at ?? 0),
   };
 }
 export function setPollMeta(id: number, question: string, options: string[]) {
@@ -380,13 +408,14 @@ export interface PendingGiveaway {
   rule: number;
   draw_block: string;
   title: string;
+  visibility: Visibility;
   matched_id: number | null;
   created_at: number;
 }
 
 const _insertPendingGiveaway = db.prepare(
-  `INSERT INTO pending_giveaways (chat_id, host_tg, nullifier, token, prize, winners, rule, draw_block, title, created_at)
-   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  `INSERT INTO pending_giveaways (chat_id, host_tg, nullifier, token, prize, winners, rule, draw_block, title, visibility, created_at)
+   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
 );
 const _findPendingGiveaway = db.prepare(
   `SELECT * FROM pending_giveaways
@@ -397,7 +426,7 @@ const _matchPendingGiveaway = db.prepare("UPDATE pending_giveaways SET matched_i
 
 export function insertPendingGiveaway(p: Omit<PendingGiveaway, "id" | "matched_id" | "created_at">): number {
   const r = _insertPendingGiveaway.run(
-    p.chat_id, p.host_tg, p.nullifier, p.token, p.prize, p.winners, p.rule, p.draw_block, p.title, now()
+    p.chat_id, p.host_tg, p.nullifier, p.token, p.prize, p.winners, p.rule, p.draw_block, p.title, p.visibility ?? "public", now()
   );
   return Number(r.lastInsertRowid);
 }

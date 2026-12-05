@@ -293,6 +293,7 @@ export async function prepareHostGiveaway(args: {
   rule: number;
   durationBlocks: bigint;
   title: string;
+  visibility?: "public" | "private";
 }): Promise<
   | { pendingId: number; drawBlock: bigint; prize: bigint; txs: { to: `0x${string}`; value: string; data: `0x${string}` }[] }
   | { error: string }
@@ -317,6 +318,7 @@ export async function prepareHostGiveaway(args: {
     rule: args.rule,
     draw_block: drawBlock.toString(),
     title: args.title,
+    visibility: args.visibility ?? "public",
   });
   const txs = chain.hostFundingTxs({
     token: config.usdc.address,
