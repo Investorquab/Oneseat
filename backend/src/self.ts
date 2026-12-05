@@ -11,10 +11,14 @@ import { config } from "./config.js";
  * human nullifier. But the nullifier is only populated when the sybil check is *enabled* (not 0). So we
  * set a high limit: the check is on (nullifier is returned) yet it never actually rejects anyone.
  */
+// The Self SDK verifier takes a SINGLE RPC url, so pass only the first of a comma-separated
+// CELO_RPC_URL list (viem elsewhere uses the whole list with fallback).
+const verifierRpc = config.rpcUrl.split(",")[0].trim();
+
 export const verifier = SelfAgentVerifier.create()
   .network(config.isMainnet ? "mainnet" : "testnet")
   .registry(config.selfRegistry)
-  .rpc(config.rpcUrl)
+  .rpc(verifierRpc)
   .sybilLimit(1000)
   .build();
 
