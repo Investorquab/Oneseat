@@ -88,15 +88,18 @@ describe("account HTTP API", () => {
   });
 
   it("routes enter/vote by account key, and keeps the Self-signed path for everything else", async () => {
+    // Use ids that do not exist on-chain, so "reaches the service" lands on a clean 400 (not_open)
+    // regardless of any seeded live giveaway/poll. (These assertions check routing, not the draw.)
+    const ABSENT = 90000001;
     // Bad account key: rejected by the account route.
-    expect((await post("/api/giveaways/1/enter", { accountKey: accounts.newAccountKey() })).status).toBe(401);
-    // Valid key: reaches the service (no contract configured in tests, so a clean 400).
-    const ok = await post("/api/giveaways/1/enter", {}, { "x-oneseat-account-key": accountKey });
+    expect((await post(`/api/giveaways/${ABSENT}/enter`, { accountKey: accounts.newAccountKey() })).status).toBe(401);
+    // Valid key: reaches the service and gets a clean 400 for a non-existent giveaway.
+    const ok = await post(`/api/giveaways/${ABSENT}/enter`, {}, { "x-oneseat-account-key": accountKey });
     expect(ok.status).toBe(400);
     expect(ok.json.ok).toBe(false);
-    const v = await post("/api/polls/1/vote", { accountKey, option: 0 });
+    const v = await post(`/api/polls/${ABSENT}/vote`, { accountKey, option: 0 });
     expect(v.status).toBe(400);
     // No key, no Self signature: the original agent route answers (401 from the Self gate).
-    expect((await post("/api/giveaways/1/enter", {})).status).toBe(401);
+    expect((await post(`/api/giveaways/${ABSENT}/enter`, {})).status).toBe(401);
   });
 });

@@ -96,6 +96,9 @@ export const config = {
   x402ApiKey: opt("X402_API_KEY"), // seller key from x402.celo.org; unset => dev mode
   x402PayTo: (opt("X402_PAY_TO") as `0x${string}`) || undefined, // seller wallet that receives joins
   joinPrice: opt("JOIN_PRICE") || "100000", // base units; 100000 = 0.10 USDC (6 decimals)
+  // Per-entry x402 fee: a verified agent pays this to enter a giveaway (the metered core action).
+  // Settled only on a successful entry; a failed entry (already entered, closed) is never charged.
+  entryPrice: opt("ENTRY_PRICE") || "20000", // base units; 20000 = 0.02 USDC (6 decimals)
 
   // Telegram bot (optional; unset => bot disabled).
   telegramBotToken: opt("TELEGRAM_BOT_TOKEN"),

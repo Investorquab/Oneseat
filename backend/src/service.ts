@@ -33,6 +33,11 @@ export function hasSeat(nullifier: string): boolean {
   return db.hasSeat(nullifier);
 }
 
+/** Backfill a seat's x402 join tx once settlement is known (the exact flow settles after the handler). */
+export function recordJoinTx(nullifier: string, tx: string): void {
+  db.setSeatJoinTx(nullifier, tx);
+}
+
 // ---- Enter a giveaway (off-chain tap) ----------------------------------------------------------
 
 /**

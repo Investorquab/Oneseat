@@ -1,7 +1,7 @@
 import express, { type Request, type Response, type NextFunction } from "express";
 import { config } from "./config.js";
 import { rawBodyJson, requireHuman, agentOf } from "./self.js";
-import { joinPaymentMiddleware, settlementTx } from "./x402.js";
+import { joinPaymentMiddleware, entryPaymentMiddleware, settlementTx } from "./x402.js";
 import * as service from "./service.js";
 import {
   accountsEnabled,
@@ -51,6 +51,7 @@ export function createApp(opts: AppOptions = {}) {
       giveaway: config.giveawayAddress ?? null,
       poll: config.pollAddress ?? null,
       joinPrice: config.joinPrice,
+      entryPrice: config.entryPrice,
       usdc: config.usdc,
       publicUrl: config.publicUrl,
       accounts: accountsEnabled(),
@@ -107,6 +108,12 @@ export function createApp(opts: AppOptions = {}) {
   app.post("/api/join", logJoin, requireHuman(), joinPaymentMiddleware(), (req: Request, res: Response) => {
     const agent = acting(req);
     const { seat, alreadyHadSeat } = service.activateSeat(agent, settlementTx(res));
+    // The exact x402 flow settles AFTER this handler, so the tx is not on the response yet; backfill the
+    // seat once the PAYMENT-RESPONSE header is set (on success). settlementTx reads undefined here.
+    res.on("finish", () => {
+      const tx = settlementTx(res);
+      if (tx) service.recordJoinTx(agent.nullifier, tx);
+    });
     res.json({ ok: true, alreadyHadSeat, seat });
   });
 
@@ -125,7 +132,11 @@ export function createApp(opts: AppOptions = {}) {
     );
     res.status(r.ok ? 200 : 400).json(r);
   });
-  app.post("/api/giveaways/:id/enter", requireHuman(), async (req, res) => {
+  // Agents (Self-signed) pay a small x402 fee to enter. The paywall sits after the Self gate, so an
+  // unverified agent is turned away with 401 before any fee, and the fee settles only when the entry
+  // succeeds (a failed entry returns >= 400 and the middleware cancels settlement). The account-key web
+  // path above stays free.
+  app.post("/api/giveaways/:id/enter", requireHuman(), entryPaymentMiddleware(), async (req, res) => {
     const r = await service.enterGiveaway(Number(req.params.id), acting(req));
     res.status(r.ok ? 200 : 400).json(r);
   });

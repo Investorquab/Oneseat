@@ -119,6 +119,12 @@ const _insertSeat = db.prepare(
 );
 const _getSeat = db.prepare("SELECT * FROM seats WHERE nullifier = ?");
 const _countSeats = db.prepare("SELECT COUNT(*) AS c FROM seats");
+// Backfill the x402 settlement tx after it is known. The exact payment flow settles AFTER the route
+// handler, so the join handler cannot see the tx when it records the seat; a response-finish hook calls
+// this once the PAYMENT-RESPONSE header is set. Only fills an empty slot, so it never overwrites a real tx.
+const _setSeatJoinTx = db.prepare(
+  "UPDATE seats SET join_tx = ? WHERE nullifier = ? AND (join_tx IS NULL OR join_tx = '')"
+);
 
 export interface Seat {
   nullifier: string;
@@ -134,6 +140,9 @@ export function recordSeat(nullifier: string, address: string, agentId: string, 
 }
 export function getSeat(nullifier: string): Seat | undefined {
   return _getSeat.get(nullifier) as Seat | undefined;
+}
+export function setSeatJoinTx(nullifier: string, joinTx: string): void {
+  _setSeatJoinTx.run(joinTx, nullifier);
 }
 export function hasSeat(nullifier: string): boolean {
   return !!getSeat(nullifier);
