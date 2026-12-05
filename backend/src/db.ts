@@ -290,9 +290,16 @@ export function getPollMeta(id: number): { question: string; options: string[] }
 const _insertTapEntry = db.prepare(
   "INSERT OR IGNORE INTO tap_entries (giveaway_id, nullifier, address, created_at) VALUES (?, ?, ?, ?)"
 );
-const _pendingEntries = db.prepare("SELECT * FROM tap_entries WHERE giveaway_id = ? AND status = 'pending'");
+// Arrival order matters: FirstN giveaways reward the earliest taps, so commit in the order people
+// tapped (without ORDER BY, SQLite walks the (giveaway_id, nullifier) key, i.e. nullifier order).
+const _pendingEntries = db.prepare(
+  "SELECT * FROM tap_entries WHERE giveaway_id = ? AND status = 'pending' ORDER BY created_at, rowid"
+);
 const _markEntriesCommitted = db.prepare(
   "UPDATE tap_entries SET status = 'committed', tx = ? WHERE giveaway_id = ? AND status = 'pending'"
+);
+const _markEntryCommitted = db.prepare(
+  "UPDATE tap_entries SET status = 'committed', tx = ? WHERE giveaway_id = ? AND nullifier = ? AND status = 'pending'"
 );
 const _entryExists = db.prepare("SELECT 1 FROM tap_entries WHERE giveaway_id = ? AND nullifier = ?");
 const _enteredGiveaways = db.prepare("SELECT giveaway_id AS id FROM tap_entries WHERE nullifier = ?");
@@ -309,8 +316,14 @@ export function enteredGiveawaysFor(nullifier: string): number[] {
 export function pendingEntries(giveawayId: number): { nullifier: string; address: string }[] {
   return _pendingEntries.all(giveawayId) as any;
 }
-export function markEntriesCommitted(giveawayId: number, tx: string) {
-  _markEntriesCommitted.run(tx, giveawayId);
+export function markEntriesCommitted(giveawayId: number, tx: string, nullifiers?: string[]) {
+  // Mark only the rows that were actually sent; a tap that arrived while the commit tx was mining
+  // stays pending for the next flush instead of being silently marked committed.
+  if (!nullifiers) return void _markEntriesCommitted.run(tx, giveawayId);
+  const mark = db.transaction((ns: string[]) => {
+    for (const n of ns) _markEntryCommitted.run(tx, giveawayId, n);
+  });
+  mark(nullifiers);
 }
 
 const _giveawaysWithPending = db.prepare(
@@ -323,9 +336,14 @@ export function giveawaysWithPendingEntries(): number[] {
 const _insertTapVote = db.prepare(
   "INSERT OR IGNORE INTO tap_votes (poll_id, nullifier, address, option, created_at) VALUES (?, ?, ?, ?, ?)"
 );
-const _pendingVotes = db.prepare("SELECT * FROM tap_votes WHERE poll_id = ? AND status = 'pending'");
+const _pendingVotes = db.prepare(
+  "SELECT * FROM tap_votes WHERE poll_id = ? AND status = 'pending' ORDER BY created_at, rowid"
+);
 const _markVotesCommitted = db.prepare(
   "UPDATE tap_votes SET status = 'committed', tx = ? WHERE poll_id = ? AND status = 'pending'"
+);
+const _markVoteCommitted = db.prepare(
+  "UPDATE tap_votes SET status = 'committed', tx = ? WHERE poll_id = ? AND nullifier = ? AND status = 'pending'"
 );
 const _voteExists = db.prepare("SELECT 1 FROM tap_votes WHERE poll_id = ? AND nullifier = ?");
 
@@ -337,8 +355,12 @@ export function addTapVote(pollId: number, nullifier: string, address: string, o
 export function pendingVotes(pollId: number): { nullifier: string; address: string; option: number }[] {
   return _pendingVotes.all(pollId) as any;
 }
-export function markVotesCommitted(pollId: number, tx: string) {
-  _markVotesCommitted.run(tx, pollId);
+export function markVotesCommitted(pollId: number, tx: string, nullifiers?: string[]) {
+  if (!nullifiers) return void _markVotesCommitted.run(tx, pollId);
+  const mark = db.transaction((ns: string[]) => {
+    for (const n of ns) _markVoteCommitted.run(tx, pollId, n);
+  });
+  mark(nullifiers);
 }
 
 const _pollsWithPending = db.prepare("SELECT DISTINCT poll_id AS id FROM tap_votes WHERE status = 'pending'");
