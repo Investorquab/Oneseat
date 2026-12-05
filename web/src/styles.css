@@ -283,12 +283,19 @@ code { font-family: var(--mono); background: rgba(21,24,15,0.06); padding: 0.1re
 .verdict strong { display: block; margin-bottom: 0.4rem; }
 
 .forms { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 0.9rem; margin-top: 1.2rem; }
-.form { display: flex; flex-direction: column; gap: 0.7rem; background: var(--paper-2); border: 1px solid var(--line); border-radius: var(--radius); padding: 1.2rem; }
-.form h3 { font-family: var(--display); font-size: 1.1rem; }
+.form { display: flex; flex-direction: column; gap: 0.7rem; background: var(--paper-2); border: 1px solid var(--line); border-radius: var(--radius); padding: 1.2rem; margin-top: 1rem; max-width: 34rem; }
+.form h3 { font-family: var(--display); font-size: 1.15rem; }
+.field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 0.7rem; }
+.chip-back { align-self: flex-start; font-size: 0.82rem !important; padding: 0.38rem 0.8rem !important; }
+
+/* Giveaway card: top row (info + actions) plus an optional expanded result below. */
+.gc-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; width: 100%; }
 .qr { display: flex; flex-direction: column; align-items: center; gap: 0.7rem; }
 .qr img { border-radius: var(--radius-sm); border: 1px solid var(--line); background: #fff; padding: 0.4rem; }
 .qr a { color: var(--accent-deep); font-weight: 600; }
 .keybox { background: var(--paper); border: 1px dashed var(--accent-deep); border-radius: var(--radius-sm); padding: 0.75rem; color: var(--ink); user-select: all; }
+.prompt { background: var(--accent-soft); border: 1px solid #d4ea93; border-radius: var(--radius-sm); padding: 0.85rem 1rem; margin: 0.9rem 0 0.2rem; font-size: 0.92rem; color: var(--ink-2); }
+.prompt strong { color: var(--ink); }
 
 .row { display: flex; align-items: center; gap: 0.7rem; flex-wrap: wrap; margin-top: 0.9rem; }
 
@@ -318,6 +325,9 @@ button:disabled { opacity: 0.45; cursor: not-allowed; transform: none; }
   .bar-row:has(.vote) .bar { grid-column: 1 / -1; }
   .row-card { flex-direction: column; align-items: flex-start; }
   .row-actions { flex-direction: row; align-self: stretch; justify-content: space-between; align-items: center; }
+  .gc-top { flex-direction: column; align-items: stretch; }
+  .gc-top .row-actions { flex-direction: row; justify-content: space-between; align-items: center; }
+  .field-row { grid-template-columns: 1fr; }
 }
 
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }

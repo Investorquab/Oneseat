@@ -61,6 +61,11 @@ export function AccountView({ config, account }: { config: ApiConfig | null; acc
   }
   if (account.accountKey && account.profile) return <Profile config={config} account={account} />;
   if (account.accountKey && !account.error) return <p className="muted">Loading your account…</p>;
+  return <SignIn account={account} />;
+}
+
+function SignIn({ account }: { account: AccountState }) {
+  const [mode, setMode] = useState<"choose" | "verify" | "login">("choose");
   return (
     <section className="panel">
       <h2>Your OneSeat account</h2>
@@ -69,10 +74,22 @@ export function AccountView({ config, account }: { config: ApiConfig | null; acc
         device and in Telegram.
       </p>
       {account.error && <p className="warn">{account.error}</p>}
-      <div className="forms">
-        <VerifyWithSelf onReady={account.login} />
-        <LoginWithKey onLogin={account.login} />
-      </div>
+      {mode === "choose" ? (
+        <div className="row">
+          <button className="primary" onClick={() => setMode("verify")}>Verify with Self</button>
+          <button onClick={() => setMode("login")}>I already have a key</button>
+        </div>
+      ) : mode === "verify" ? (
+        <>
+          <button className="chip-back" onClick={() => setMode("choose")}>← Back</button>
+          <VerifyWithSelf onReady={account.login} />
+        </>
+      ) : (
+        <>
+          <button className="chip-back" onClick={() => setMode("choose")}>← Back</button>
+          <LoginWithKey onLogin={account.login} />
+        </>
+      )}
     </section>
   );
 }
@@ -204,6 +221,12 @@ function Profile({ config, account }: { config: ApiConfig | null; account: Accou
     <section className="panel">
       <h2>Your OneSeat account</h2>
       <p className="mono">agent {p.agentAddress} · id {p.agentId}</p>
+      {!p.payoutAddress && (
+        <div className="prompt">
+          <strong>Add your payout address</strong> below, so prizes can reach you. Prizes land on your OneSeat
+          agent wallet and are swept to your own wallet - OneSeat sponsors the CELO gas for the transfer.
+        </div>
+      )}
       <div className="cards">
         <div className="card"><h3>{p.stats.entries}</h3><p>giveaway entries</p></div>
         <div className="card"><h3>{p.stats.votes}</h3><p>poll votes</p></div>

@@ -6,12 +6,11 @@ import { giveawayAbi, pollAbi, erc20Abi, Rule, EntryMode, PollMode, ruleName, st
 import { recomputeWinners, sameAddresses } from "./draw.js";
 import { AccountView, useAccount, type AccountState } from "./Account.js";
 
-type Tab = "giveaways" | "polls" | "verify" | "host" | "account";
-const TABS: Tab[] = ["giveaways", "polls", "verify", "host", "account"];
+type Tab = "giveaways" | "polls" | "host" | "account";
+const TABS: Tab[] = ["giveaways", "polls", "host", "account"];
 const TAB_LABEL: Record<Tab, string> = {
   giveaways: "Giveaways",
   polls: "Polls",
-  verify: "Verify a draw",
   host: "Host",
   account: "Account",
 };
@@ -128,8 +127,6 @@ function AppShell({
           <Giveaways config={config} account={account} onLogin={() => setTab("account")} />
         ) : tab === "polls" ? (
           <Polls config={config} account={account} onLogin={() => setTab("account")} />
-        ) : tab === "verify" ? (
-          <Verify config={config} />
         ) : tab === "host" ? (
           <Host config={config} />
         ) : (
@@ -148,10 +145,11 @@ const SETTLEMENTS = [
 ];
 const celoscan = (tx: string) => `https://celoscan.io/tx/${tx}`;
 
-/** Format a prize in whatever stablecoin funded it (prizes are decoupled from the USDC join token). */
+/** Format a prize in whatever token funded it (dollar stables or Celo locals, decoupled from the join). */
 function formatPrize(config: ApiConfig, token: string, prize: bigint): string {
   const t = token.toLowerCase();
-  for (const [symbol, info] of Object.entries(config.stables ?? {})) {
+  const all = { ...(config.stables ?? {}), ...(config.tokens ?? {}) };
+  for (const [symbol, info] of Object.entries(all)) {
     if (info.address.toLowerCase() === t) return `${formatUnits(prize, info.decimals)} ${symbol}`;
   }
   if (t === config.usdc.address.toLowerCase()) return `${formatUnits(prize, config.usdc.decimals)} ${config.usdc.name}`;
@@ -426,7 +424,7 @@ function Landing({ seats, onOpenApp }: { seats: number | null; onOpenApp: () => 
             </details>
             <details>
               <summary>Are draws fair?</summary>
-              <p>Winners are drawn from a future block hash fixed before it exists. You can recompute any resolved draw yourself in the browser from the Verify tab.</p>
+              <p>Winners are drawn from a future block hash fixed before it exists. Open any resolved giveaway and hit "See result" to recompute the winners yourself, right in the browser.</p>
             </details>
           </div>
         </div>
@@ -490,6 +488,7 @@ function useGiveaways(config: ApiConfig | null) {
 function Giveaways({ config, account, onLogin }: { config: ApiConfig | null; account: AccountState; onLogin: () => void }) {
   const { items, loading } = useGiveaways(config);
   const [notes, setNotes] = useState<Record<number, string>>({});
+  const [open, setOpen] = useState<Record<number, boolean>>({});
   if (!config?.giveaway) return <Empty what="giveaway contract" />;
   if (loading) return <p className="muted">Loading giveaways…</p>;
   if (items.length === 0) return <p className="muted">No giveaways yet. Host one from the Host tab.</p>;
@@ -519,20 +518,29 @@ function Giveaways({ config, account, onLogin }: { config: ApiConfig | null; acc
       )}
       {items.map((g) => {
         const canTap = g.state === 0 && g.entryMode === EntryMode.OffChainTap;
+        const resolved = g.state === 1;
         return (
-          <div className="row-card" key={g.id}>
-            <div>
-              <h3>🎁 {g.title || `Giveaway #${g.id}`}</h3>
-              {g.description && <p className="muted">{g.description}</p>}
-              <p className="meta">
-                Prize {formatPrize(config, g.token, g.prize)} · {ruleName[g.rule]} · {g.winnerCount} winner(s) · {g.entrantCount.toString()} entrant(s)
-              </p>
-              {notes[g.id] && <p className="small status">{notes[g.id]}</p>}
+          <div className="row-card col" key={g.id}>
+            <div className="gc-top">
+              <div>
+                <h3>{g.title || `Giveaway #${g.id}`}</h3>
+                {g.description && <p className="muted">{g.description}</p>}
+                <p className="meta">
+                  Prize {formatPrize(config, g.token, g.prize)} · {ruleName[g.rule]} · {g.winnerCount} winner(s) · {g.entrantCount.toString()} entrant(s)
+                </p>
+                {notes[g.id] && <p className="small status">{notes[g.id]}</p>}
+              </div>
+              <div className="row-actions">
+                <span className={`pill s${g.state}`}>{stateName[g.state]}</span>
+                {canTap && <button className="primary" onClick={() => enter(g.id)}>Enter</button>}
+                {resolved && (
+                  <button onClick={() => setOpen((o) => ({ ...o, [g.id]: !o[g.id] }))}>
+                    {open[g.id] ? "Hide result" : "See result"}
+                  </button>
+                )}
+              </div>
             </div>
-            <div className="row-actions">
-              <span className={`pill s${g.state}`}>{stateName[g.state]}</span>
-              {canTap && <button className="primary" onClick={() => enter(g.id)}>Enter</button>}
-            </div>
+            {resolved && open[g.id] && <GiveawayResult config={config} id={g.id} rule={g.rule} winnerCount={g.winnerCount} />}
           </div>
         );
       })}
@@ -589,7 +597,7 @@ function Polls({ config, account, onLogin }: { config: ApiConfig | null; account
         const canTap = !p.closed && p.mode === PollMode.OffChainTap;
         return (
           <div className="row-card col" key={p.id}>
-            <h3>🗳️ {p.question || `Poll #${p.id}`}</h3>
+            <h3>{p.question || `Poll #${p.id}`}</h3>
             <p className="meta">{p.closed ? "closed" : "open"} · {p.votes} vote(s)</p>
             <div className="bars">
               {(p.options || p.tally.map((_: number, i: number) => `Option ${i}`)).map((label: string, i: number) => (
@@ -610,74 +618,70 @@ function Polls({ config, account, onLogin }: { config: ApiConfig | null; account
   );
 }
 
-function Verify({ config }: { config: ApiConfig | null }) {
-  const [id, setId] = useState("1");
-  const [result, setResult] = useState<null | { match: boolean; seed: string; winners: string[]; recomputed: string[] }>(null);
-  const [busy, setBusy] = useState(false);
+/** Recompute a resolved giveaway's winners from the fixed entrants and the on-chain seed, in the browser. */
+function GiveawayResult({ config, id, rule, winnerCount }: { config: ApiConfig; id: number; rule: number; winnerCount: number }) {
+  const [result, setResult] = useState<null | { match: boolean; seed: string; winners: string[] }>(null);
   const [msg, setMsg] = useState<string | null>(null);
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      try {
+        const pc = publicClientFor(config.chainId);
+        const addr = config.giveaway as Address;
+        const gid = BigInt(id);
+        const entrants = (await pc.readContract({ address: addr, abi: giveawayAbi, functionName: "getEntrants", args: [gid] })) as string[];
+        const logs = await pc.getLogs({ address: addr, event: giveawayAbi.find((x: any) => x.type === "event" && x.name === "Resolved") as any, args: { id: gid }, fromBlock: 0n, toBlock: "latest" });
+        if (logs.length === 0) throw new Error("No draw recorded yet.");
+        const ev: any = logs[logs.length - 1];
+        const seed = ev.args.seed as `0x${string}`;
+        const winners = ev.args.winners as string[];
+        const recomputed = recomputeWinners(entrants, BigInt(seed), rule, winnerCount);
+        if (alive) setResult({ match: sameAddresses(winners, recomputed), seed, winners });
+      } catch (e: any) {
+        if (alive) setMsg(e.message || String(e));
+      }
+    })();
+    return () => { alive = false; };
+  }, [config.chainId, config.giveaway, id, rule, winnerCount]);
 
-  async function run() {
-    if (!config?.giveaway) return;
-    setBusy(true);
-    setMsg(null);
-    setResult(null);
-    try {
-      const pc = publicClientFor(config.chainId);
-      const addr = config.giveaway as Address;
-      const gid = BigInt(Number(id));
-      const g = (await pc.readContract({ address: addr, abi: giveawayAbi, functionName: "getGiveaway", args: [gid] })) as any;
-      if (g[7] !== 1) throw new Error("This giveaway is not resolved yet.");
-      const entrants = (await pc.readContract({ address: addr, abi: giveawayAbi, functionName: "getEntrants", args: [gid] })) as string[];
-      const logs = await pc.getLogs({ address: addr, event: giveawayAbi.find((x: any) => x.type === "event" && x.name === "Resolved") as any, args: { id: gid }, fromBlock: 0n, toBlock: "latest" });
-      if (logs.length === 0) throw new Error("No Resolved event found for this id.");
-      const ev: any = logs[logs.length - 1];
-      const seed = ev.args.seed as `0x${string}`;
-      const winners = ev.args.winners as string[];
-      const recomputed = recomputeWinners(entrants, BigInt(seed), g[4], g[3]);
-      setResult({ match: sameAddresses(winners, recomputed), seed, winners, recomputed });
-    } catch (e: any) {
-      setMsg(e.message || String(e));
-    } finally {
-      setBusy(false);
-    }
-  }
-
+  if (msg) return <p className="small warn">{msg}</p>;
+  if (!result) return <p className="small muted">Recomputing the draw in your browser…</p>;
   return (
-    <section className="panel">
-      <h2>Verify a draw</h2>
-      <p className="muted">Recompute a resolved giveaway's winners from the fixed entrants and the on-chain seed, right here in your browser.</p>
-      <div className="row">
-        <input value={id} onChange={(e) => setId(e.target.value)} placeholder="giveaway id" />
-        <button className="primary" disabled={busy || !config?.giveaway} onClick={run}>Recompute</button>
-      </div>
-      {msg && <p className="warn">{msg}</p>}
-      {result && (
-        <div className={`verdict ${result.match ? "ok" : "bad"}`}>
-          <strong>{result.match ? "✅ Fair draw - recomputation matches the chain." : "❌ Mismatch!"}</strong>
-          <p className="mono">seed {result.seed.slice(0, 18)}…</p>
-          <p className="mono">winners: {result.winners.map(short).join(", ")}</p>
-        </div>
-      )}
-    </section>
+    <div className={`verdict ${result.match ? "ok" : "bad"}`}>
+      <strong>{result.match ? "Fair draw - recomputed winners match the chain." : "Mismatch with the chain."}</strong>
+      <p className="mono">winner(s): {result.winners.map(short).join(", ") || "none"}</p>
+      <p className="mono">seed {result.seed.slice(0, 20)}… (future block hash, fixed before it existed)</p>
+    </div>
   );
 }
+
+const hoursFromNow = (h: number) => new Date(Date.now() + h * 3600 * 1000);
+const localDatetime = (d: Date) => {
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+};
+/** Celo blocks are ~1 second, so a deadline is this many blocks from now. */
+const blockAt = (iso: string, block: bigint) =>
+  block + BigInt(Math.max(60, Math.floor((new Date(iso).getTime() - Date.now()) / 1000)));
 
 function Host({ config }: { config: ApiConfig | null }) {
   const [account, setAccount] = useState<Address | null>(null);
   const [wallet, setWallet] = useState<any>(null);
   const [status, setStatus] = useState<string | null>(null);
+  const [mode, setMode] = useState<null | "giveaway" | "poll">(null);
 
   // Giveaway form
   const [prize, setPrize] = useState("1");
+  const [token, setToken] = useState("USDC");
   const [winners, setWinners] = useState("1");
   const [rule, setRule] = useState<number>(Rule.Random);
-  const [drawIn, setDrawIn] = useState("500");
+  const [drawAt, setDrawAt] = useState(() => localDatetime(hoursFromNow(24)));
 
   // Poll form
   const [options, setOptions] = useState("3");
-  const [closeIn, setCloseIn] = useState("5000");
+  const [closeAt, setCloseAt] = useState(() => localDatetime(hoursFromNow(24)));
 
-  const dec = config?.usdc.decimals ?? 6;
+  const tokens = config?.tokens ?? {};
 
   async function connect() {
     if (!config) return;
@@ -688,32 +692,33 @@ function Host({ config }: { config: ApiConfig | null }) {
 
   async function createGiveaway() {
     if (!config?.giveaway || !wallet || !account) return;
+    const tk = tokens[token] ?? { address: config.usdc.address, decimals: config.usdc.decimals };
     setStatus("Approving prize…");
     try {
       const pc = publicClientFor(config.chainId);
-      const token = config.usdc.address as Address;
-      const amount = parseUnits(prize, dec);
+      const tokenAddr = tk.address as Address;
+      const amount = parseUnits(prize, tk.decimals);
       const giv = config.giveaway as Address;
-      const allowance = (await pc.readContract({ address: token, abi: erc20Abi, functionName: "allowance", args: [account, giv] })) as bigint;
+      const allowance = (await pc.readContract({ address: tokenAddr, abi: erc20Abi, functionName: "allowance", args: [account, giv] })) as bigint;
       if (allowance < amount) {
-        const h = await wallet.writeContract({ address: token, abi: erc20Abi, functionName: "approve", args: [giv, amount], account, chain: wallet.chain });
+        const h = await wallet.writeContract({ address: tokenAddr, abi: erc20Abi, functionName: "approve", args: [giv, amount], account, chain: wallet.chain });
         await pc.waitForTransactionReceipt({ hash: h });
       }
       setStatus("Creating giveaway…");
       const block = await pc.getBlockNumber();
-      const drawBlock = block + BigInt(Number(drawIn));
       const h2 = await wallet.writeContract({
         address: giv,
         abi: giveawayAbi,
         functionName: "createGiveaway",
-        args: [token, amount, Number(winners), rule, EntryMode.OffChainTap, drawBlock],
+        args: [tokenAddr, amount, Number(winners), rule, EntryMode.OffChainTap, blockAt(drawAt, block)],
         account,
         chain: wallet.chain,
       });
       await pc.waitForTransactionReceipt({ hash: h2 });
-      setStatus(`✅ Giveaway created - tx ${short(h2)}`);
+      setStatus(`Giveaway created - tx ${short(h2)}`);
+      setMode(null);
     } catch (e: any) {
-      setStatus(`⚠️ ${e.shortMessage || e.message || e}`);
+      setStatus(`${e.shortMessage || e.message || e}`);
     }
   }
 
@@ -723,19 +728,19 @@ function Host({ config }: { config: ApiConfig | null }) {
     try {
       const pc = publicClientFor(config.chainId);
       const block = await pc.getBlockNumber();
-      const closeBlock = block + BigInt(Number(closeIn));
       const h = await wallet.writeContract({
         address: config.poll as Address,
         abi: pollAbi,
         functionName: "createPoll",
-        args: [Number(options), closeBlock, PollMode.OffChainTap],
+        args: [Number(options), blockAt(closeAt, block), PollMode.OffChainTap],
         account,
         chain: wallet.chain,
       });
       await pc.waitForTransactionReceipt({ hash: h });
-      setStatus(`✅ Poll created - tx ${short(h)}`);
+      setStatus(`Poll created - tx ${short(h)}`);
+      setMode(null);
     } catch (e: any) {
-      setStatus(`⚠️ ${e.shortMessage || e.message || e}`);
+      setStatus(`${e.shortMessage || e.message || e}`);
     }
   }
 
@@ -743,41 +748,60 @@ function Host({ config }: { config: ApiConfig | null }) {
 
   return (
     <section className="panel">
-      <h2>Host</h2>
+      <h2>Host a drop</h2>
       {!account ? (
-        <button className="primary" onClick={connect}>Connect wallet</button>
+        <p className="muted">Connect your wallet to fund a giveaway or open a poll.</p>
       ) : (
         <p className="muted">Connected {short(account)} on {config.network}</p>
       )}
 
-      <div className="forms">
+      {!account ? (
+        <div className="row"><button className="primary" onClick={connect}>Connect wallet</button></div>
+      ) : !mode ? (
+        <div className="row">
+          <button className="primary" onClick={() => setMode("giveaway")}>Host a giveaway</button>
+          <button onClick={() => setMode("poll")}>Create a poll</button>
+        </div>
+      ) : mode === "giveaway" ? (
         <div className="form">
+          <button className="chip-back" onClick={() => setMode(null)}>← Back</button>
           <h3>New giveaway</h3>
-          <label>Prize ({config.usdc.name})<input value={prize} onChange={(e) => setPrize(e.target.value)} /></label>
-          <label>Winners<input value={winners} onChange={(e) => setWinners(e.target.value)} /></label>
-          <label>Rule
-            <select value={rule} onChange={(e) => setRule(Number(e.target.value))}>
-              <option value={Rule.Random}>Random</option>
-              <option value={Rule.FirstN}>First N</option>
-              <option value={Rule.SplitEqually}>Split equally</option>
-            </select>
-          </label>
-          <label>Draw in (blocks)<input value={drawIn} onChange={(e) => setDrawIn(e.target.value)} /></label>
-          <button className="primary" disabled={!account} onClick={createGiveaway}>Create & fund</button>
+          <div className="field-row">
+            <label>Prize amount<input value={prize} onChange={(e) => setPrize(e.target.value)} /></label>
+            <label>Currency
+              <select value={token} onChange={(e) => setToken(e.target.value)}>
+                {Object.keys(tokens).map((sym) => <option key={sym} value={sym}>{sym}</option>)}
+              </select>
+            </label>
+          </div>
+          <div className="field-row">
+            <label>Winners<input value={winners} onChange={(e) => setWinners(e.target.value)} /></label>
+            <label>Rule
+              <select value={rule} onChange={(e) => setRule(Number(e.target.value))}>
+                <option value={Rule.Random}>Random</option>
+                <option value={Rule.FirstN}>First N</option>
+                <option value={Rule.SplitEqually}>Split equally</option>
+              </select>
+            </label>
+          </div>
+          <label>Draw at<input type="datetime-local" value={drawAt} onChange={(e) => setDrawAt(e.target.value)} /></label>
+          <button className="primary" onClick={createGiveaway}>Create &amp; fund</button>
         </div>
-
+      ) : (
         <div className="form">
+          <button className="chip-back" onClick={() => setMode(null)}>← Back</button>
           <h3>New poll</h3>
-          <label>Options (2-32)<input value={options} onChange={(e) => setOptions(e.target.value)} /></label>
-          <label>Close in (blocks)<input value={closeIn} onChange={(e) => setCloseIn(e.target.value)} /></label>
-          <button className="primary" disabled={!account} onClick={createPoll}>Create poll</button>
+          <label>Number of options (2-32)<input value={options} onChange={(e) => setOptions(e.target.value)} /></label>
+          <label>Closes at<input type="datetime-local" value={closeAt} onChange={(e) => setCloseAt(e.target.value)} /></label>
+          <button className="primary" onClick={createPoll}>Create poll</button>
         </div>
-      </div>
+      )}
 
       {status && <p className="status">{status}</p>}
       <p className="muted small">
-        Giveaways and polls are created in off-chain-tap mode: verified people join through the OneSeat API
-        (Self + x402), and the backend commits their entries/votes on-chain with the one-seat rule.
+        Created in off-chain-tap mode: verified people join through the OneSeat API (Self + x402), and the
+        backend commits their entries and votes on-chain under the one-seat rule. The draw happens at the
+        future block nearest your chosen time, so the winner cannot be known in advance.
       </p>
     </section>
   );

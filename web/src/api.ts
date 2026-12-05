@@ -17,6 +17,8 @@ export interface ApiConfig {
   usdc: { address: string; name: string; version: string; decimals: number };
   /** All stablecoins known on this network, by symbol. Used to label/format a prize in any token. */
   stables?: Record<string, { address: string; name: string; version: string; decimals: number }>;
+  /** Every token a giveaway prize can be funded in (dollar stables + Celo locals), by symbol. */
+  tokens?: Record<string, { address: string; decimals: number }>;
   publicUrl: string;
   accounts?: boolean;
 }
