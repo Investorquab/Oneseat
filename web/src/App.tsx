@@ -6,13 +6,21 @@ import { giveawayAbi, pollAbi, erc20Abi, Rule, EntryMode, PollMode, ruleName, st
 import { recomputeWinners, sameAddresses } from "./draw.js";
 import { AccountView, useAccount, type AccountState } from "./Account.js";
 
-type Tab = "home" | "giveaways" | "polls" | "verify" | "host" | "account";
-const TABS: Tab[] = ["home", "giveaways", "polls", "verify", "host", "account"];
-
-const tabFromHash = (): Tab => {
-  const h = window.location.hash.replace(/^#/, "") as Tab;
-  return TABS.includes(h) ? h : "home";
+type Tab = "giveaways" | "polls" | "verify" | "host" | "account";
+const TABS: Tab[] = ["giveaways", "polls", "verify", "host", "account"];
+const TAB_LABEL: Record<Tab, string> = {
+  giveaways: "Giveaways",
+  polls: "Polls",
+  verify: "Verify a draw",
+  host: "Host",
+  account: "Account",
 };
+const PORTRAITS = [
+  "https://images.unsplash.com/photo-1529626455594-4ff0802cfb7e?w=500&h=640&fit=crop&q=70",
+  "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=500&h=640&fit=crop&q=70",
+  "https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=500&h=640&fit=crop&q=70",
+  "https://images.unsplash.com/photo-1600486913747-55e5470d6f40?w=500&h=640&fit=crop&q=70",
+];
 
 /** Friendly text for the API's participation reasons. */
 const REASON: Record<string, string> = {
@@ -28,14 +36,11 @@ const REASON: Record<string, string> = {
 export function App() {
   const [config, setConfig] = useState<ApiConfig | null>(null);
   const [seats, setSeats] = useState<number | null>(null);
-  const [tab, setTabState] = useState<Tab>(tabFromHash);
   const [err, setErr] = useState<string | null>(null);
   const account = useAccount();
-
-  const setTab = (t: Tab) => {
-    setTabState(t);
-    window.history.replaceState(null, "", t === "home" ? window.location.pathname : `#${t}`);
-  };
+  const [view, setView] = useState<"landing" | "app">(() =>
+    /^#(app|giveaways|polls|verify|host|account)/.test(window.location.hash) ? "app" : "landing"
+  );
 
   useEffect(() => {
     api
@@ -43,31 +48,64 @@ export function App() {
       .then(setConfig)
       .catch(() => setErr("Backend not reachable. Set VITE_API_BASE to your OneSeat API."));
     api.stats().then((s) => setSeats(s.seats)).catch(() => undefined);
-    const onHash = () => setTabState(tabFromHash());
-    window.addEventListener("hashchange", onHash);
-    return () => window.removeEventListener("hashchange", onHash);
   }, []);
+
+  const openApp = () => {
+    setView("app");
+    window.history.replaceState(null, "", "#app");
+    window.scrollTo(0, 0);
+  };
+  const goHome = () => {
+    setView("landing");
+    window.history.replaceState(null, "", window.location.pathname);
+    window.scrollTo(0, 0);
+  };
+
+  if (view === "landing") return <Landing seats={seats} onOpenApp={openApp} />;
+  return <AppShell config={config} seats={seats} account={account} err={err} onHome={goHome} />;
+}
+
+function AppShell({
+  config,
+  account,
+  err,
+  onHome,
+}: {
+  config: ApiConfig | null;
+  seats: number | null;
+  account: AccountState;
+  err: string | null;
+  onHome: () => void;
+}) {
+  // Sign-in-first: an unverified visitor lands on the verify screen; once signed in, on giveaways.
+  const [tab, setTab] = useState<Tab>(account.accountKey ? "giveaways" : "account");
 
   return (
     <div className="app">
-      <header>
-        <div className="brand" onClick={() => setTab("home")}>
-          <span className="logo">🪑</span> OneSeat
-        </div>
-        <nav>
-          {TABS.map((t) => (
-            <button key={t} className={tab === t ? "active" : ""} onClick={() => setTab(t)}>
-              {t === "verify" ? "verify a draw" : t === "account" ? (account.profile ? `👤 ${short(account.profile.agentAddress)}` : "verify with self") : t}
+      <header className="appbar">
+        <div className="wrap">
+          <div className="brand" onClick={onHome}>
+            <span className="logo">1</span> OneSeat
+          </div>
+          <nav>
+            {TABS.filter((t) => t !== "account").map((t) => (
+              <button key={t} className={tab === t ? "active" : ""} onClick={() => setTab(t)}>
+                {TAB_LABEL[t]}
+              </button>
+            ))}
+          </nav>
+          <div className="right">
+            {config && <span className="net">{config.network}</span>}
+            <button className="account-chip" onClick={() => setTab("account")}>
+              {account.profile ? short(account.profile.agentAddress) : "Verify with Self"}
             </button>
-          ))}
-        </nav>
-        {config && <span className="net">{config.network}</span>}
+          </div>
+        </div>
       </header>
 
       {err && <div className="banner warn">{err}</div>}
 
-      <main>
-        {tab === "home" && <Home seats={seats} onStart={() => setTab("giveaways")} onVerify={() => setTab("account")} />}
+      <main className="app-main">
         {tab === "giveaways" && <Giveaways config={config} account={account} onLogin={() => setTab("account")} />}
         {tab === "polls" && <Polls config={config} account={account} onLogin={() => setTab("account")} />}
         {tab === "verify" && <Verify config={config} />}
@@ -75,9 +113,7 @@ export function App() {
         {tab === "account" && <AccountView config={config} account={account} />}
       </main>
 
-      <footer>
-        One verified person, one seat · gated by Self Agent ID · payments over x402 on Celo
-      </footer>
+      <footer className="app-foot">One verified human, one seat · Self Agent ID · x402 on Celo</footer>
     </div>
   );
 }
@@ -98,59 +134,203 @@ function formatPrize(config: ApiConfig, token: string, prize: bigint): string {
   return prize.toString();
 }
 
-function Home({ seats, onStart, onVerify }: { seats: number | null; onStart: () => void; onVerify: () => void }) {
+const REPO = "https://github.com/Investorquab/Oneseat";
+
+function Pass({ seats }: { seats: number | null }) {
   return (
-    <section className="hero">
-      <span className="eyebrow">Self Agent ID · x402 · Celo mainnet</span>
-      <h1>One human.<br /><span className="hl">One seat.</span></h1>
-      <p className="lede">
-        OneSeat is a Self-gated, x402-metered access layer. A verified, human-backed agent gets exactly{" "}
-        <strong>one seat</strong> and pays a tiny fee over <strong>x402</strong> to be served - so bots and
-        multi-wallet farmers can't sweep a prize or stuff a vote. <strong>Self decides who is served; x402
-        meters every action.</strong>
-      </p>
-
-      <div className="row">
-        <button className="primary" onClick={onStart}>Browse live giveaways</button>
-        <button onClick={onVerify}>Verify with Self</button>
-        {seats !== null && (
-          <span className="stat"><b>{seats}</b> seat{seats === 1 ? "" : "s"} activated</span>
-        )}
+    <div className="pass">
+      <div className="pass-top"><span>OneSeat · pass</span><span>Celo mainnet</span></div>
+      <div className="seat">Seat <b>#263</b></div>
+      <div className="who">0x8270…7F4e · human verified</div>
+      <div className="ledger">
+        <div className="lrow"><span className="k">Self Agent ID</span><span className="v ok">verified ✓</span></div>
+        <div className="lrow"><span className="k">x402 join</span><span className="v">0.10 USDC ✓</span></div>
+        <div className="lrow"><span className="k">Seats activated</span><span className="v">{seats ?? "-"}</span></div>
       </div>
+      <div className="pass-chip">one human · one seat</div>
+    </div>
+  );
+}
 
-      <div className="flow">
-        <div className="step">
-          <div className="num">1</div>
-          <h4>Prove a unique human</h4>
-          <p>An agent presents its Self Agent ID. No valid ID, no service - the door answers 401. One human nullifier, one seat.</p>
+function Landing({ seats, onOpenApp }: { seats: number | null; onOpenApp: () => void }) {
+  return (
+    <div className="landing">
+      <header className="lhead">
+        <div className="wrap">
+          <div className="brand" onClick={() => window.scrollTo({ top: 0 })}>
+            <span className="logo">1</span> OneSeat
+          </div>
+          <nav>
+            <a href={REPO} target="_blank" rel="noreferrer">Docs</a>
+            <a href="#app" onClick={(e) => { e.preventDefault(); onOpenApp(); }}>Giveaways</a>
+            <button className="btn primary sm" onClick={onOpenApp}>Open app</button>
+          </nav>
         </div>
-        <div className="step">
-          <div className="num">2</div>
-          <h4>Pay over x402</h4>
-          <p>Activating a seat and entering a giveaway each settle a small USDC payment over x402 on Celo - gasless for the agent, metered per action.</p>
-        </div>
-        <div className="step">
-          <div className="num">3</div>
-          <h4>Play, then verify</h4>
-          <p>Enter raffles and vote, one per person across any wallet. Winners are drawn from a future block and recomputed in your browser.</p>
-        </div>
-      </div>
+      </header>
 
-      <div className="proof">
-        <p className="label">Live on-chain settlements</p>
-        <div className="proof-rows">
-          {SETTLEMENTS.map((s) => (
-            <div className="proof-row" key={s.tx}>
-              <span className="what"><span className="dot" /> {s.what}</span>
-              <span className="amt">{s.amount}</span>
-              <a className="tx" href={celoscan(s.tx)} target="_blank" rel="noreferrer">
-                {s.tx.slice(0, 10)}…{s.tx.slice(-8)} ↗
-              </a>
+      <section className="hero">
+        <div className="wrap hero-grid">
+          <div>
+            <span className="eyebrow"><span className="d" />Self Agent ID · x402 · Celo mainnet</span>
+            <h1>One human.<br /><span className="mark">One seat.</span></h1>
+            <p className="lede">
+              OneSeat is a Self-gated, x402-metered access layer. A verified, human-backed agent gets exactly{" "}
+              <strong>one seat</strong> and pays a tiny fee over <strong>x402</strong> to be served. Bots and
+              multi-wallet farmers never get in.
+            </p>
+            <div className="cta-row">
+              <button className="btn primary" onClick={onOpenApp}>Open the app →</button>
+              <button className="btn ghost" onClick={onOpenApp}>Verify with Self</button>
             </div>
-          ))}
+            <div className="trust">
+              <span><span className="d" />Self decides who is served</span>
+              <span><span className="d" />x402 meters every action</span>
+              <span><span className="d" />Live on Celo mainnet</span>
+            </div>
+          </div>
+          <div className="hero-visual"><Pass seats={seats} /></div>
         </div>
-      </div>
-    </section>
+      </section>
+
+      <section className="block alt">
+        <div className="wrap">
+          <div className="sec-head">
+            <span className="sec-kicker">Sybil resistance</span>
+            <h2>Fifty wallets. One seat.</h2>
+            <p>
+              Every entrant proves a real, unique human with Self Agent ID. The human nullifier binds one seat
+              to the person behind the agent, so no one farms a drop with a wallet army.
+            </p>
+          </div>
+          <div className="gallery">
+            {PORTRAITS.map((src, i) => (
+              <div className="portrait" key={i}>
+                <img src={src} alt="" loading="lazy" />
+                <span className="tag">1 seat</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <section className="block">
+        <div className="wrap">
+          <div className="sec-head">
+            <span className="sec-kicker">How it works</span>
+            <h2>Served, paid, or turned away.</h2>
+            <p>Self decides who is served; x402 meters each action; the one-seat rule keeps it one per human.</p>
+          </div>
+          <div className="agent-cards">
+            <div className="acard">
+              <div className="ic">🛂</div>
+              <h3>Self Agent ID</h3>
+              <p>An agent presents its Self Agent ID. No valid ID, no service.</p>
+              <div className="chips"><span className="chip bad">401 · no ID</span><span className="chip ok">verified · served</span></div>
+            </div>
+            <div className="acard">
+              <div className="ic">💸</div>
+              <h3>x402 on Celo</h3>
+              <p>Activating a seat and entering a giveaway each settle a tiny USDC payment, gasless for the agent.</p>
+              <div className="chips"><span className="chip neutral">join · 0.10</span><span className="chip neutral">enter · 0.02</span><span className="chip ok">settled</span></div>
+            </div>
+            <div className="acard">
+              <div className="ic">🎟️</div>
+              <h3>One seat</h3>
+              <p>One human nullifier, one seat, across any number of wallets. Winners from a future block.</p>
+              <div className="chips"><span className="chip ok">1 human · 1 seat</span><span className="chip neutral">provably fair</span></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section className="block alt">
+        <div className="wrap">
+          <div className="proof">
+            <p className="label">Live on-chain settlements</p>
+            <div className="proof-rows">
+              {SETTLEMENTS.map((s) => (
+                <div className="proof-row" key={s.tx}>
+                  <span className="what"><span className="dot" /> {s.what}</span>
+                  <span className="amt">{s.amount}</span>
+                  <a className="tx" href={celoscan(s.tx)} target="_blank" rel="noreferrer">
+                    {s.tx.slice(0, 10)}…{s.tx.slice(-8)} ↗
+                  </a>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section className="block">
+        <div className="wrap">
+          <div className="sec-head">
+            <span className="sec-kicker">Built on open rails</span>
+            <h2>Standards, not lock-in.</h2>
+          </div>
+          <div className="rails">
+            <div className="rail"><span className="rd">🛂</span><div>Self Agent ID<small>proves the human</small></div></div>
+            <div className="rail"><span className="rd">⚡</span><div>x402<small>meters the payment</small></div></div>
+            <div className="rail"><span className="rd">🌿</span><div>Celo<small>settles on mainnet</small></div></div>
+            <div className="rail"><span className="rd">🔖</span><div>ERC-8021<small>attribution tag</small></div></div>
+          </div>
+        </div>
+      </section>
+
+      <section className="block alt">
+        <div className="wrap">
+          <div className="sec-head">
+            <span className="sec-kicker">Before you enter</span>
+            <h2>Questions.</h2>
+          </div>
+          <div className="faq">
+            <details>
+              <summary>Do I need a wallet?</summary>
+              <p>No. Verify once with Self (one passport scan) and you get a OneSeat account you can use on any device and in Telegram. Prizes are swept to a payout address you choose.</p>
+            </details>
+            <details>
+              <summary>How is it one per person?</summary>
+              <p>Self returns a human nullifier unique to the real person. OneSeat binds one seat to that nullifier, so many wallets or agents still collapse to a single seat.</p>
+            </details>
+            <details>
+              <summary>What does x402 pay for?</summary>
+              <p>Activating your seat and entering a giveaway each settle a tiny USDC payment over x402 on Celo, gasless for the agent. A failed action is never charged.</p>
+            </details>
+            <details>
+              <summary>Are draws fair?</summary>
+              <p>Winners are drawn from a future block hash fixed before it exists. You can recompute any resolved draw yourself in the browser from the Verify tab.</p>
+            </details>
+          </div>
+        </div>
+      </section>
+
+      <section className="block">
+        <div className="wrap">
+          <div className="cta-band">
+            <div>
+              <h2>Claim your seat.</h2>
+              <p>Verify once, get one seat, and enter live giveaways and polls on Celo.</p>
+            </div>
+            <button className="btn dark" onClick={onOpenApp}>Open the app →</button>
+          </div>
+        </div>
+      </section>
+
+      <footer className="lfoot">
+        <div className="wrap">
+          <div>
+            <div className="brand"><span className="logo">1</span> OneSeat</div>
+            <p className="credit">One verified human, one seat · Self Agent ID · x402 on Celo</p>
+          </div>
+          <div className="links">
+            <a href={REPO} target="_blank" rel="noreferrer">GitHub</a>
+            <a href="#app" onClick={(e) => { e.preventDefault(); onOpenApp(); }}>Open app</a>
+            <a href="https://celoscan.io/" target="_blank" rel="noreferrer">Celoscan</a>
+          </div>
+        </div>
+        <div className="wrap"><p className="credit">Photographs from Unsplash.</p></div>
+      </footer>
+    </div>
   );
 }
 
