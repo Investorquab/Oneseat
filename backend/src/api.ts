@@ -77,12 +77,29 @@ export function createApp(opts: AppOptions = {}) {
 
   // ---- JOIN: Self gate -> x402 payment -> record seat ----
   // Unverified agents never reach the paywall (401). Verified-but-unpaid get 402. Verified+paid: a seat.
-  // Diagnostic: log whether the buyer sent a payment header and whether settlement produced a response.
+  // Diagnostic: the x402 v2 buyer sends its payment under PAYMENT-SIGNATURE (v1 used X-PAYMENT), and the
+  // facilitator settlement is echoed under PAYMENT-RESPONSE. We log all of them, plus the 402 error body,
+  // so a failed verify/settle shows its real reason (the reason rides in the JSON body as { error }).
   const logJoin = (req: Request, res: Response, next: NextFunction) => {
-    const inboundPayment = Boolean(req.header("x-payment") || req.header("X-PAYMENT") || req.header("payment"));
+    const payHeader =
+      req.header("payment-signature") ||
+      req.header("x-payment") ||
+      req.header("payment") ||
+      "";
+    const origJson = res.json.bind(res);
+    let bodySnippet = "";
+    (res as unknown as { json: Response["json"] }).json = (body: unknown) => {
+      try {
+        bodySnippet = JSON.stringify(body);
+      } catch {
+        bodySnippet = String(body);
+      }
+      return origJson(body as never);
+    };
     res.on("finish", () => {
+      const settle = Boolean(res.getHeader("payment-response") || res.getHeader("x-payment-response"));
       console.log(
-        `[join] status=${res.statusCode} inboundPayment=${inboundPayment} settleResponse=${res.getHeader("x-payment-response") ? "yes" : "no"} stable=${config.usdc.name}`
+        `[join] status=${res.statusCode} inboundPayment=${payHeader ? "yes(" + (req.header("payment-signature") ? "payment-signature" : "x-payment") + ")" : "no"} settleResponse=${settle ? "yes" : "no"} stable=${config.usdc.name} body=${bodySnippet.slice(0, 400)}`
       );
     });
     next();
