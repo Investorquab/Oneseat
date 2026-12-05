@@ -62,6 +62,24 @@ const STABLES: Record<NetworkName, Record<string, { address: `0x${string}`; name
 const STABLE = (process.env.STABLE || "USDC").toUpperCase();
 const stable = STABLES[NETWORK][STABLE] ?? net.usdc;
 
+/**
+ * Celo Mento local-currency stables (18 decimals). A giveaway prize can be funded in any of these too,
+ * not only the dollar stables, so hosts can run a drop in their own currency.
+ */
+const LOCALS: Record<NetworkName, Record<string, { address: `0x${string}`; decimals: number }>> = {
+  mainnet: {
+    cUSD: { address: "0x765DE816845861e75A25fCA122bb6898B8B1282a", decimals: 18 },
+    cEUR: { address: "0xD8763CBa276a3738E6DE85b4b3bF5FDed6D6cA73", decimals: 18 },
+    cKES: { address: "0x456a3D042C0DbD3db53D5489e98dFb038553B0d0", decimals: 18 },
+  },
+  testnet: {},
+};
+
+/** Every token a giveaway prize can use, by symbol: the dollar stables plus the Celo locals. */
+const prizeTokens: Record<string, { address: `0x${string}`; decimals: number }> = {};
+for (const [sym, info] of Object.entries(STABLES[NETWORK])) prizeTokens[sym] = { address: info.address, decimals: info.decimals };
+for (const [sym, info] of Object.entries(LOCALS[NETWORK])) prizeTokens[sym] = info;
+
 function opt(name: string): string | undefined {
   const v = process.env[name];
   return v && v.length > 0 ? v : undefined;
@@ -76,6 +94,8 @@ export const config = {
   // All stablecoins known on this network, by symbol. Giveaway prizes can be funded in any of them
   // (the giveaway contract takes a per-prize token), independently of the x402 join token.
   stables: STABLES[NETWORK],
+  // Every token a giveaway prize can be funded in (dollar stables + Celo local-currency stables).
+  tokens: prizeTokens,
 
   // Deployed OneSeat contracts (from contracts/deployments/<network>.json).
   giveawayAddress: opt("GIVEAWAY_ADDRESS") as `0x${string}` | undefined,

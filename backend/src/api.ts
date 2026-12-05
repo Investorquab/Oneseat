@@ -56,6 +56,8 @@ export function createApp(opts: AppOptions = {}) {
       // All stablecoins known on this network (by symbol), so the web app can label and format a prize
       // funded in any of them (prizes are decoupled from the USDC join token).
       stables: config.stables,
+      // Every token a giveaway prize can be funded in (dollar stables + Celo locals), for the host picker.
+      tokens: config.tokens,
       publicUrl: config.publicUrl,
       accounts: accountsEnabled(),
     });
