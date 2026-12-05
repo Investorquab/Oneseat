@@ -16,23 +16,30 @@ async function main() {
   }
   console.log(`Seeding OneSeat on ${config.network}...`);
 
+  // Prizes are funded in USDT (the operator holds some), kept separate from the USDC x402 join token.
+  // Both are 6-decimal dollar stablecoins; the giveaway contract stores the token per prize.
+  const prizeToken = config.stables?.USDT ?? config.usdc;
+  const sym = config.stables?.USDT ? "USDT" : config.usdc.name;
+
   const g1 = await service.hostGiveaway({
-    prize: "0.5",
+    prize: "0.3",
     winners: 1,
     rule: "random",
     drawIn: 2000,
     title: "Launch raffle",
+    token: prizeToken,
   });
-  console.log(`  giveaway #${g1.id} (random, 0.5 USDC)  tx ${g1.tx}`);
+  console.log(`  giveaway #${g1.id} (random, 0.3 ${sym})  tx ${g1.tx}`);
 
   const g2 = await service.hostGiveaway({
-    prize: "0.6",
+    prize: "0.4",
     winners: 3,
     rule: "split",
     drawIn: 2000,
     title: "Community split",
+    token: prizeToken,
   });
-  console.log(`  giveaway #${g2.id} (split, 3 winners)  tx ${g2.tx}`);
+  console.log(`  giveaway #${g2.id} (split, 3 winners, 0.4 ${sym})  tx ${g2.tx}`);
 
   const p1 = await service.hostPoll({
     question: "What should OneSeat add next?",

@@ -176,14 +176,17 @@ export async function hostGiveaway(args: {
   rule: string;
   drawIn: number;
   title: string;
+  /** Prize token (address + decimals). Defaults to the x402 join stablecoin (config.usdc). */
+  token?: { address: `0x${string}`; decimals: number };
 }): Promise<{ id: number; tx: string }> {
   const rule = RULE_BY_NAME[args.rule.toLowerCase()];
   if (rule === undefined) throw new Error("rule must be random | first | split");
+  const prizeToken = args.token ?? config.usdc;
   const id = await chain.giveawayNextId();
-  const prizeUnits = parseUnits(args.prize, config.usdc.decimals);
+  const prizeUnits = parseUnits(args.prize, prizeToken.decimals);
   const drawBlock = (await chain.currentBlock()) + BigInt(args.drawIn);
   const tx = await chain.createGiveawayAsOperator({
-    token: config.usdc.address,
+    token: prizeToken.address,
     prize: prizeUnits,
     winnerCount: args.winners,
     rule,

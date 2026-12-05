@@ -71,8 +71,11 @@ export const config = {
   network: NETWORK,
   isMainnet,
   ...net,
-  // The active stablecoin for x402 join + prizes (chosen by STABLE; overrides net.usdc).
+  // The active stablecoin for the x402 join (chosen by STABLE; overrides net.usdc).
   usdc: stable,
+  // All stablecoins known on this network, by symbol. Giveaway prizes can be funded in any of them
+  // (the giveaway contract takes a per-prize token), independently of the x402 join token.
+  stables: STABLES[NETWORK],
 
   // Deployed OneSeat contracts (from contracts/deployments/<network>.json).
   giveawayAddress: opt("GIVEAWAY_ADDRESS") as `0x${string}` | undefined,
