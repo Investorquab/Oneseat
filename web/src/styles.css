@@ -141,6 +141,10 @@ section.block.alt { background: var(--paper-2); border-top: 1px solid var(--line
   font-size: 0.74rem; font-weight: 700; padding: 0.28rem 0.6rem; border-radius: 999px;
 }
 
+/* Illustration diagrams (architecture, linking) */
+.diagram { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius-lg); padding: clamp(1.1rem, 3vw, 2rem); box-shadow: var(--shadow); overflow-x: auto; }
+.diagram svg { width: 100%; min-width: 600px; height: auto; display: block; }
+
 /* How it serves - agent cards with chips (earmark-style) */
 .agent-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; }
 .acard { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 1.3rem; box-shadow: var(--shadow); transition: transform 0.18s ease, box-shadow 0.18s ease; }

@@ -15,12 +15,6 @@ const TAB_LABEL: Record<Tab, string> = {
   host: "Host",
   account: "Account",
 };
-const PORTRAITS = [
-  "https://images.unsplash.com/photo-1529626455594-4ff0802cfb7e?w=500&h=640&fit=crop&q=70",
-  "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=500&h=640&fit=crop&q=70",
-  "https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=500&h=640&fit=crop&q=70",
-  "https://images.unsplash.com/photo-1600486913747-55e5470d6f40?w=500&h=640&fit=crop&q=70",
-];
 
 /** Friendly text for the API's participation reasons. */
 const REASON: Record<string, string> = {
@@ -62,7 +56,7 @@ export function App() {
   };
 
   if (view === "landing") return <Landing seats={seats} onOpenApp={openApp} />;
-  return <AppShell config={config} seats={seats} account={account} err={err} onHome={goHome} />;
+  return <AppShell config={config} account={account} err={err} onHome={goHome} />;
 }
 
 function AppShell({
@@ -72,13 +66,14 @@ function AppShell({
   onHome,
 }: {
   config: ApiConfig | null;
-  seats: number | null;
   account: AccountState;
   err: string | null;
   onHome: () => void;
 }) {
-  // Sign-in-first: an unverified visitor lands on the verify screen; once signed in, on giveaways.
-  const [tab, setTab] = useState<Tab>(account.accountKey ? "giveaways" : "account");
+  const [tab, setTab] = useState<Tab>("giveaways");
+  // Sign-in-first, progressive disclosure: the feature nav and tabs appear only once the visitor is
+  // verified. Until then the app shows just the verify / log-in screen with a bare header.
+  const signedIn = Boolean(account.profile);
 
   return (
     <div className="app">
@@ -87,18 +82,22 @@ function AppShell({
           <div className="brand" onClick={onHome}>
             <span className="logo">1</span> OneSeat
           </div>
-          <nav>
-            {TABS.filter((t) => t !== "account").map((t) => (
-              <button key={t} className={tab === t ? "active" : ""} onClick={() => setTab(t)}>
-                {TAB_LABEL[t]}
-              </button>
-            ))}
-          </nav>
+          {signedIn && (
+            <nav>
+              {TABS.filter((t) => t !== "account").map((t) => (
+                <button key={t} className={tab === t ? "active" : ""} onClick={() => setTab(t)}>
+                  {TAB_LABEL[t]}
+                </button>
+              ))}
+            </nav>
+          )}
           <div className="right">
             {config && <span className="net">{config.network}</span>}
-            <button className="account-chip" onClick={() => setTab("account")}>
-              {account.profile ? short(account.profile.agentAddress) : "Verify with Self"}
-            </button>
+            {signedIn && account.profile && (
+              <button className="account-chip" onClick={() => setTab("account")}>
+                {short(account.profile.agentAddress)}
+              </button>
+            )}
           </div>
         </div>
       </header>
@@ -106,11 +105,19 @@ function AppShell({
       {err && <div className="banner warn">{err}</div>}
 
       <main className="app-main">
-        {tab === "giveaways" && <Giveaways config={config} account={account} onLogin={() => setTab("account")} />}
-        {tab === "polls" && <Polls config={config} account={account} onLogin={() => setTab("account")} />}
-        {tab === "verify" && <Verify config={config} />}
-        {tab === "host" && <Host config={config} />}
-        {tab === "account" && <AccountView config={config} account={account} />}
+        {!signedIn ? (
+          <AccountView config={config} account={account} />
+        ) : tab === "giveaways" ? (
+          <Giveaways config={config} account={account} onLogin={() => setTab("account")} />
+        ) : tab === "polls" ? (
+          <Polls config={config} account={account} onLogin={() => setTab("account")} />
+        ) : tab === "verify" ? (
+          <Verify config={config} />
+        ) : tab === "host" ? (
+          <Host config={config} />
+        ) : (
+          <AccountView config={config} account={account} />
+        )}
       </main>
 
       <footer className="app-foot">One verified human, one seat · Self Agent ID · x402 on Celo</footer>
@@ -152,6 +159,68 @@ function Pass({ seats }: { seats: number | null }) {
   );
 }
 
+function Node({ x, y, w, title, sub, accent }: { x: number; y: number; w: number; title: string; sub?: string; accent?: boolean }) {
+  return (
+    <g>
+      <rect x={x} y={y} width={w} height={76} rx={14} fill={accent ? "#c7ef3b" : "#ffffff"} stroke="#15180f" strokeWidth={1.5} />
+      <text x={x + w / 2} y={sub ? y + 34 : y + 44} textAnchor="middle" fontFamily="Inter, sans-serif" fontSize={15} fontWeight={600} fill="#15180f">{title}</text>
+      {sub && <text x={x + w / 2} y={y + 54} textAnchor="middle" fontFamily="ui-monospace, monospace" fontSize={11} fill={accent ? "#1a2104" : "#6d7566"}>{sub}</text>}
+    </g>
+  );
+}
+
+function ArchitectureDiagram() {
+  const lbl = (x: number, t: string) => (
+    <text x={x} y={58} textAnchor="middle" fontFamily="ui-monospace, monospace" fontSize={11} fill="#6d7566">{t}</text>
+  );
+  return (
+    <svg viewBox="0 0 960 240" role="img" aria-label="OneSeat request flow: agent, Self gate, x402, API, Celo">
+      <defs>
+        <marker id="arr" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 Z" fill="#15180f" /></marker>
+        <marker id="arrRed" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 Z" fill="#c0392b" /></marker>
+      </defs>
+      {lbl(191, "request")} {lbl(389, "verified")} {lbl(587, "fee paid")} {lbl(785, "record")}
+      <line x1="176" y1="108" x2="204" y2="108" stroke="#15180f" strokeWidth="1.5" markerEnd="url(#arr)" />
+      <line x1="374" y1="108" x2="402" y2="108" stroke="#15180f" strokeWidth="1.5" markerEnd="url(#arr)" />
+      <line x1="572" y1="108" x2="600" y2="108" stroke="#15180f" strokeWidth="1.5" markerEnd="url(#arr)" />
+      <line x1="770" y1="108" x2="798" y2="108" stroke="#15180f" strokeWidth="1.5" markerEnd="url(#arr)" />
+      <Node x={8} y={70} w={168} title="Agent" sub="human-backed" />
+      <Node x={206} y={70} w={168} title="Self Agent ID" sub="proves the human" />
+      <Node x={404} y={70} w={168} title="x402" sub="0.10 join · 0.02 enter" accent />
+      <Node x={602} y={70} w={168} title="OneSeat API" sub="one-seat rule" />
+      <Node x={800} y={70} w={152} title="Celo" sub="Giveaway · Poll" />
+      <path d="M290,146 L290,186" stroke="#c0392b" strokeWidth="1.5" strokeDasharray="4 4" markerEnd="url(#arrRed)" />
+      <rect x={232} y={190} width={116} height={30} rx={15} fill="#f8e6e3" stroke="#efc9c3" />
+      <text x={290} y={209} textAnchor="middle" fontFamily="ui-monospace, monospace" fontSize={11} fontWeight={600} fill="#c0392b">401 · no ID</text>
+    </svg>
+  );
+}
+
+function LinkingDiagram() {
+  const surface = (y: number, t: string, s: string) => (
+    <g>
+      <line x1="572" y1="128" x2="748" y2={y + 28} stroke="#9fd411" strokeWidth="1.6" />
+      <rect x={750} y={y} width={196} height={56} rx={12} fill="#ffffff" stroke="#15180f" strokeWidth={1.5} />
+      <text x={848} y={y + 24} textAnchor="middle" fontFamily="Inter, sans-serif" fontSize={14} fontWeight={600} fill="#15180f">{t}</text>
+      <text x={848} y={y + 42} textAnchor="middle" fontFamily="ui-monospace, monospace" fontSize={10.5} fill="#6d7566">{s}</text>
+    </g>
+  );
+  return (
+    <svg viewBox="0 0 960 250" role="img" aria-label="One human nullifier binds one seat across web, Telegram and agents">
+      <defs><marker id="arr2" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 Z" fill="#15180f" /></marker></defs>
+      <line x1="176" y1="128" x2="204" y2="128" stroke="#15180f" strokeWidth="1.5" markerEnd="url(#arr2)" />
+      <line x1="374" y1="128" x2="402" y2="128" stroke="#15180f" strokeWidth="1.5" markerEnd="url(#arr2)" />
+      <Node x={8} y={90} w={168} title="Passport" sub="one scan" />
+      <Node x={206} y={90} w={168} title="Self nullifier" sub="one human" />
+      <Node x={404} y={90} w={168} title="One seat" sub="bound to you" accent />
+      {surface(28, "Web app", "one tap")}
+      {surface(100, "Telegram bot", "/link <key>")}
+      {surface(172, "Agent", "signed request")}
+      <text x={660} y={238} textAnchor="middle" fontFamily="ui-monospace, monospace" fontSize={11} fill="#6d7566">same seat everywhere, never two</text>
+    </svg>
+  );
+}
+
 function Landing({ seats, onOpenApp }: { seats: number | null; onOpenApp: () => void }) {
   return (
     <div className="landing">
@@ -162,7 +231,6 @@ function Landing({ seats, onOpenApp }: { seats: number | null; onOpenApp: () => 
           </div>
           <nav>
             <a href={REPO} target="_blank" rel="noreferrer">Docs</a>
-            <a href="#app" onClick={(e) => { e.preventDefault(); onOpenApp(); }}>Giveaways</a>
             <button className="btn primary sm" onClick={onOpenApp}>Open app</button>
           </nav>
         </div>
@@ -192,24 +260,31 @@ function Landing({ seats, onOpenApp }: { seats: number | null; onOpenApp: () => 
         </div>
       </section>
 
+      <section className="block">
+        <div className="wrap">
+          <div className="sec-head">
+            <span className="sec-kicker">Architecture</span>
+            <h2>How a seat is served.</h2>
+            <p>
+              An agent asks to be served. Self decides who gets in, x402 settles the fee on Celo, and the
+              backend records the seat or the entry under the one-seat rule. No valid ID, no service.
+            </p>
+          </div>
+          <div className="diagram"><ArchitectureDiagram /></div>
+        </div>
+      </section>
+
       <section className="block alt">
         <div className="wrap">
           <div className="sec-head">
-            <span className="sec-kicker">Sybil resistance</span>
-            <h2>Fifty wallets. One seat.</h2>
+            <span className="sec-kicker">How linking works</span>
+            <h2>One human, every surface.</h2>
             <p>
-              Every entrant proves a real, unique human with Self Agent ID. The human nullifier binds one seat
-              to the person behind the agent, so no one farms a drop with a wallet army.
+              Self returns one human nullifier. OneSeat binds a single seat to it, then links that seat across
+              the web app, the Telegram bot and any agent - the same one seat everywhere, never two.
             </p>
           </div>
-          <div className="gallery">
-            {PORTRAITS.map((src, i) => (
-              <div className="portrait" key={i}>
-                <img src={src} alt="" loading="lazy" />
-                <span className="tag">1 seat</span>
-              </div>
-            ))}
-          </div>
+          <div className="diagram"><LinkingDiagram /></div>
         </div>
       </section>
 
@@ -328,7 +403,6 @@ function Landing({ seats, onOpenApp }: { seats: number | null; onOpenApp: () => 
             <a href="https://celoscan.io/" target="_blank" rel="noreferrer">Celoscan</a>
           </div>
         </div>
-        <div className="wrap"><p className="credit">Photographs from Unsplash.</p></div>
       </footer>
     </div>
   );
