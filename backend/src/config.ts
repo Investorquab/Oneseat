@@ -67,10 +67,17 @@ const stable = STABLES[NETWORK][STABLE] ?? net.usdc;
  * not only the dollar stables, so hosts can run a drop in their own currency.
  */
 const LOCALS: Record<NetworkName, Record<string, { address: `0x${string}`; decimals: number }>> = {
+  // Every address, symbol and decimals below was validated on Celo mainnet (standard ERC-20: symbol,
+  // decimals and totalSupply all respond). The giveaway contract and the sweep are token-agnostic, so
+  // these fund and pay out through the same approve -> createGiveaway -> sweep path as the dollar stables.
   mainnet: {
     cUSD: { address: "0x765DE816845861e75A25fCA122bb6898B8B1282a", decimals: 18 },
     cEUR: { address: "0xD8763CBa276a3738E6DE85b4b3bF5FDed6D6cA73", decimals: 18 },
     cKES: { address: "0x456a3D042C0DbD3db53D5489e98dFb038553B0d0", decimals: 18 },
+    cNGN: { address: "0xE2702Bd97ee33c88c8f6f92DA3B733608aa76F71", decimals: 18 },
+    cCOP: { address: "0x8A567e2aE79CA692Bd748aB832081C45de4041eA", decimals: 18 },
+    cGHS: { address: "0xfAeA5F3404bbA20D3cc2f8C4B0A888F55a3c7313", decimals: 18 },
+    cGBP: { address: "0xCCF663b1fF11028f0b19058d0f7B674004a40746", decimals: 18 },
   },
   testnet: {},
 };

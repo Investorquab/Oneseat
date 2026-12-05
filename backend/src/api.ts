@@ -171,6 +171,24 @@ export function createApp(opts: AppOptions = {}) {
     res.status(r.ok ? 200 : 400).json(r);
   });
 
+  // ---- host sets a poll's question + option labels (signed by the on-chain host) ----
+  app.post("/api/polls/:id/meta", async (req, res) => {
+    const b = (req.body ?? {}) as { question?: string; options?: unknown; address?: string; signature?: string };
+    if (!b.address || !b.signature || !Array.isArray(b.options)) {
+      return res.status(400).json({ ok: false, reason: "address_signature_options_required" });
+    }
+    const r = await safe(() =>
+      service.setPollMetaSigned({
+        id: Number(req.params.id),
+        address: b.address as `0x${string}`,
+        signature: b.signature as `0x${string}`,
+        question: String(b.question ?? ""),
+        options: (b.options as unknown[]).map(String),
+      })
+    );
+    res.status(r.ok ? 200 : 400).json(r);
+  });
+
   // ---- vote in a poll (verified; must hold a seat) ----
   app.post("/api/polls/:id/vote", accountRoute, requireAccount(), async (req, res) => {
     const option = Number((req.body as { option?: unknown })?.option);

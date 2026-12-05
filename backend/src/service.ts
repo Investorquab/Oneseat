@@ -84,6 +84,26 @@ export async function setGiveawayVisibility(args: {
   return { ok: true, visibility: args.visibility, joinToken: joinToken ?? undefined };
 }
 
+/** The on-chain host of a poll sets its question and option labels, proven by a wallet signature. */
+export async function setPollMetaSigned(args: {
+  id: number;
+  address: `0x${string}`;
+  signature: `0x${string}`;
+  question: string;
+  options: string[];
+}): Promise<{ ok: true } | { ok: false; reason: string }> {
+  const options = args.options.map((o) => o.trim()).filter(Boolean);
+  if (options.length < 2 || options.length > 32) return { ok: false, reason: "need 2-32 options" };
+  const p = await chain.getPoll(BigInt(args.id));
+  if (!p || p.host.toLowerCase() === ZERO) return { ok: false, reason: "no_poll" };
+  if (Number(p.numOptions) !== options.length) return { ok: false, reason: "option_count_mismatch" };
+  if (p.host.toLowerCase() !== args.address.toLowerCase()) return { ok: false, reason: "not_host" };
+  const valid = await verifyMessage({ address: args.address, message: `OneSeat: register poll #${args.id}`, signature: args.signature });
+  if (!valid) return { ok: false, reason: "bad_signature" };
+  db.setPollMeta(args.id, args.question.slice(0, 200), options.map((o) => o.slice(0, 80)));
+  return { ok: true };
+}
+
 // ---- Enter a giveaway (off-chain tap) ----------------------------------------------------------
 
 /**
