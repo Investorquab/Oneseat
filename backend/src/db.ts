@@ -135,6 +135,15 @@ CREATE TABLE IF NOT EXISTS tg_joins (
   joined_at INTEGER NOT NULL,
   PRIMARY KEY (chat_id, user_id)
 );
+-- Resolved giveaway draws, recorded by the watcher so the web never has to scan event logs itself.
+CREATE TABLE IF NOT EXISTS giveaway_results (
+  id           INTEGER PRIMARY KEY,
+  seed         TEXT NOT NULL,
+  winners_json TEXT NOT NULL,
+  per_winner   TEXT NOT NULL,
+  tx           TEXT,
+  resolved_at  INTEGER NOT NULL
+);
 `);
 
 const now = () => Date.now();
@@ -250,6 +259,25 @@ export function getGiveawayMeta(id: number): GiveawayMeta | undefined {
     createdAt: Number(r.created_at ?? 0),
   };
 }
+const _setGiveawayResult = db.prepare(
+  "INSERT OR REPLACE INTO giveaway_results (id, seed, winners_json, per_winner, tx, resolved_at) VALUES (?, ?, ?, ?, ?, ?)"
+);
+const _getGiveawayResult = db.prepare("SELECT * FROM giveaway_results WHERE id = ?");
+export interface GiveawayResultRow {
+  seed: string;
+  winners: string[];
+  perWinner: string;
+  tx: string | null;
+}
+export function setGiveawayResult(id: number, seed: string, winners: readonly string[], perWinner: string, tx: string | null): void {
+  _setGiveawayResult.run(id, seed, JSON.stringify(winners), perWinner, tx ?? null, now());
+}
+export function getGiveawayResult(id: number): GiveawayResultRow | undefined {
+  const r = _getGiveawayResult.get(id) as any;
+  if (!r) return undefined;
+  return { seed: r.seed, winners: JSON.parse(r.winners_json), perWinner: r.per_winner, tx: r.tx ?? null };
+}
+
 export function setPollMeta(id: number, question: string, options: string[]) {
   _upsertPollMeta.run(id, question, JSON.stringify(options), now());
 }
@@ -267,11 +295,16 @@ const _markEntriesCommitted = db.prepare(
   "UPDATE tap_entries SET status = 'committed', tx = ? WHERE giveaway_id = ? AND status = 'pending'"
 );
 const _entryExists = db.prepare("SELECT 1 FROM tap_entries WHERE giveaway_id = ? AND nullifier = ?");
+const _enteredGiveaways = db.prepare("SELECT giveaway_id AS id FROM tap_entries WHERE nullifier = ?");
 
 export function addTapEntry(giveawayId: number, nullifier: string, address: string): boolean {
   if (_entryExists.get(giveawayId, nullifier)) return false; // already entered (one per person)
   _insertTapEntry.run(giveawayId, nullifier, address, now());
   return true;
+}
+/** The giveaway ids this human (nullifier) has entered - the authoritative participation record. */
+export function enteredGiveawaysFor(nullifier: string): number[] {
+  return (_enteredGiveaways.all(nullifier) as { id: number }[]).map((r) => r.id);
 }
 export function pendingEntries(giveawayId: number): { nullifier: string; address: string }[] {
   return _pendingEntries.all(giveawayId) as any;

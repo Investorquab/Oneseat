@@ -212,6 +212,8 @@ export function publicProfile(a: Account) {
     payoutAddress: a.payoutAddress,
     createdAt: a.createdAt,
     hasSeat: db.hasSeat(a.nullifier),
+    // The giveaway ids this account has entered - the authoritative source for the "Entered" UI state.
+    enteredGiveaways: db.enteredGiveawaysFor(a.nullifier),
     stats: {
       entries: p.entries,
       votes: p.votes,

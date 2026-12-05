@@ -199,6 +199,8 @@ export async function giveawayView(id: number) {
     description: meta?.description,
     // Visibility only (never the join token): the web hides private giveaways from the public list.
     visibility: meta?.visibility ?? "public",
+    // The resolved draw (seed + winners), recorded by the watcher, so the web verifies without scanning logs.
+    resolved: db.getGiveawayResult(id) ?? null,
   };
 }
 

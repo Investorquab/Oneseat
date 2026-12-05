@@ -1,0 +1,10 @@
+{
+  "chainId": 42220,
+  "network": "celo",
+  "registry": "0xaC3DF9ABf80d0F5c020C06B04Cced27763355944",
+  "operator": "0x8270c894048426Bde44D902156aE5C0324AA7F4e",
+  "giveaway": "0xB7b375668C93510E134cd3451bA5E8a4376e3A6a",
+  "poll": "0xDD392779083C8AEd7c2fb85EfaefA0D0a1161f69",
+  "deployedAt": "2026-12-04T22:53:52.922Z",
+  "deployBlock": 84524069
+}

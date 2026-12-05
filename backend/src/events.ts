@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import * as db from "./db.js";
 import * as chain from "./chain.js";
+import { config } from "./config.js";
 import { recordAccountWinnings, sweepAllHeld, type SweepChain, type SweepOutcome } from "./sweep.js";
 
 /**
@@ -76,6 +77,8 @@ export function handleResolved(ev: {
   txHash: string;
 }) {
   const id = Number(ev.id);
+  // Persist the draw so the web reads it from the API instead of scanning event logs itself.
+  db.setGiveawayResult(id, ev.seed, ev.winners, ev.perWinner.toString(), ev.txHash);
   const wins = recordAccountWinnings({ giveawayId: id, token: ev.token, winners: ev.winners, perWinner: ev.perWinner });
   const info: ResolvedInfo = {
     id,
@@ -90,14 +93,21 @@ export function handleResolved(ev: {
 }
 
 const CURSOR = "watcher:lastBlock";
-const MAX_RANGE = 2_000n;
 const MAX_CHUNKS_PER_TICK = 10;
 
-/** Scan new giveaway events since the persisted cursor. */
+/**
+ * Scan giveaway events in chunks that respect the RPC getLogs range cap, resuming from the persisted
+ * cursor. On the very first run it backfills from the deploy block (config.giveawayFromBlock), so the
+ * complete history is captured without ever asking for genesis-to-latest in one request. The cursor makes
+ * resumption and duplicate-prevention automatic; `scanGiveawayEvents` is safe to call repeatedly.
+ */
 export async function scanGiveawayEvents(notifier?: Notifier): Promise<void> {
+  const MAX_RANGE = BigInt(Math.max(1, Math.min(config.logChunkBlocks, 5000)));
   const head = await chain.currentBlock();
   const saved = db.kvGet(CURSOR);
-  let from = saved ? BigInt(saved) + 1n : head; // first run: start at the head
+  const backfillFrom = BigInt(config.giveawayFromBlock);
+  // First run: backfill from the deploy block (never genesis-to-latest). After: resume past the cursor.
+  let from = saved ? BigInt(saved) + 1n : backfillFrom <= head ? backfillFrom : head;
   for (let i = 0; i < MAX_CHUNKS_PER_TICK && from <= head; i++) {
     const to = from + MAX_RANGE - 1n < head ? from + MAX_RANGE - 1n : head;
     const { created, resolved } = await chain.giveawayEvents(from, to);

@@ -479,7 +479,7 @@ function useGiveaways(config: ApiConfig | null) {
         ids.map(async (id) => {
           const g = (await pc.readContract({ address: addr, abi: giveawayAbi, functionName: "getGiveaway", args: [id] })) as any;
           const meta = await api.giveaway(Number(id)).catch(() => null);
-          return { id: Number(id), host: g[0], token: g[1], prize: g[2], winnerCount: g[3], rule: g[4], entryMode: g[5], drawBlock: g[6], state: g[7], entrantCount: g[8], title: meta?.title, description: meta?.description, visibility: meta?.visibility ?? "public" };
+          return { id: Number(id), host: g[0], token: g[1], prize: g[2], winnerCount: g[3], rule: g[4], entryMode: g[5], drawBlock: g[6], state: g[7], entrantCount: g[8], title: meta?.title, description: meta?.description, visibility: meta?.visibility ?? "public", resolved: meta?.resolved ?? null };
         })
       );
       setItems(rows);
@@ -493,6 +493,8 @@ function Giveaways({ config, account, onLogin }: { config: ApiConfig | null; acc
   const { items, loading } = useGiveaways(config);
   const [notes, setNotes] = useState<Record<number, string>>({});
   const [open, setOpen] = useState<Record<number, boolean>>({});
+  const [busy, setBusy] = useState<Record<number, boolean>>({});
+  const entered = new Set(account.profile?.enteredGiveaways ?? []);
   // A private giveaway is opened via a share link ?g=<id>&t=<token>; the token lets this browser enter it.
   const linkParams = new URLSearchParams(window.location.search);
   const linkId = linkParams.get("g");
@@ -503,12 +505,21 @@ function Giveaways({ config, account, onLogin }: { config: ApiConfig | null; acc
 
   async function enter(id: number) {
     if (!account.accountKey) return onLogin();
+    if (busy[id]) return; // guard against double-submit
+    setBusy((b) => ({ ...b, [id]: true }));
     setNotes((n) => ({ ...n, [id]: "Entering…" }));
     try {
       const r = await api.enter(account.accountKey, id, String(id) === linkId ? linkToken : undefined);
-      setNotes((n) => ({ ...n, [id]: r.ok ? "You're in. Your entry is committed on-chain shortly." : REASON[r.reason ?? ""] ?? "Could not enter." }));
+      if (r.ok) {
+        setNotes((n) => ({ ...n, [id]: "You're in. Your entry is committed on-chain shortly." }));
+        await account.refresh(); // pull the authoritative entered state from the backend
+      } else {
+        setNotes((n) => ({ ...n, [id]: REASON[r.reason ?? ""] ?? "Could not enter." }));
+      }
     } catch (e: any) {
-      setNotes((n) => ({ ...n, [id]: `⚠️ ${e.message}` }));
+      setNotes((n) => ({ ...n, [id]: e.message }));
+    } finally {
+      setBusy((b) => ({ ...b, [id]: false }));
     }
   }
 
@@ -545,7 +556,13 @@ function Giveaways({ config, account, onLogin }: { config: ApiConfig | null; acc
               </div>
               <div className="row-actions">
                 <span className={`pill s${g.state}`}>{stateName[g.state]}</span>
-                {canTap && <button className="primary" onClick={() => enter(g.id)}>Enter</button>}
+                {canTap && (entered.has(g.id) ? (
+                  <span className="pill entered">Entered ✓</span>
+                ) : (
+                  <button className="primary" disabled={!!busy[g.id]} onClick={() => enter(g.id)}>
+                    {busy[g.id] ? "Entering…" : "Enter"}
+                  </button>
+                ))}
                 {resolved && (
                   <button onClick={() => setOpen((o) => ({ ...o, [g.id]: !o[g.id] }))}>
                     {open[g.id] ? "Hide result" : "See result"}
@@ -553,7 +570,7 @@ function Giveaways({ config, account, onLogin }: { config: ApiConfig | null; acc
                 )}
               </div>
             </div>
-            {resolved && open[g.id] && <GiveawayResult config={config} id={g.id} rule={g.rule} winnerCount={g.winnerCount} />}
+            {resolved && open[g.id] && <GiveawayResult config={config} id={g.id} rule={g.rule} winnerCount={g.winnerCount} resolved={g.resolved} />}
           </div>
         );
       })}
@@ -631,31 +648,35 @@ function Polls({ config, account, onLogin }: { config: ApiConfig | null; account
   );
 }
 
-/** Recompute a resolved giveaway's winners from the fixed entrants and the on-chain seed, in the browser. */
-function GiveawayResult({ config, id, rule, winnerCount }: { config: ApiConfig; id: number; rule: number; winnerCount: number }) {
+/**
+ * Recompute a resolved giveaway's winners and check them against the chain, in the browser. The seed and
+ * winners come from the backend (recorded by the watcher), so the web never scans event logs itself; only
+ * the entrant list is read on-chain (a single range-free call).
+ */
+function GiveawayResult({ config, id, rule, winnerCount, resolved }: {
+  config: ApiConfig;
+  id: number;
+  rule: number;
+  winnerCount: number;
+  resolved: { seed: string; winners: string[]; perWinner: string; tx: string | null } | null;
+}) {
   const [result, setResult] = useState<null | { match: boolean; seed: string; winners: string[] }>(null);
   const [msg, setMsg] = useState<string | null>(null);
   useEffect(() => {
     let alive = true;
     (async () => {
       try {
+        if (!resolved) throw new Error("No draw recorded yet.");
         const pc = publicClientFor(config.chainId);
-        const addr = config.giveaway as Address;
-        const gid = BigInt(id);
-        const entrants = (await pc.readContract({ address: addr, abi: giveawayAbi, functionName: "getEntrants", args: [gid] })) as string[];
-        const logs = await pc.getLogs({ address: addr, event: giveawayAbi.find((x: any) => x.type === "event" && x.name === "Resolved") as any, args: { id: gid }, fromBlock: 0n, toBlock: "latest" });
-        if (logs.length === 0) throw new Error("No draw recorded yet.");
-        const ev: any = logs[logs.length - 1];
-        const seed = ev.args.seed as `0x${string}`;
-        const winners = ev.args.winners as string[];
-        const recomputed = recomputeWinners(entrants, BigInt(seed), rule, winnerCount);
-        if (alive) setResult({ match: sameAddresses(winners, recomputed), seed, winners });
+        const entrants = (await pc.readContract({ address: config.giveaway as Address, abi: giveawayAbi, functionName: "getEntrants", args: [BigInt(id)] })) as string[];
+        const recomputed = recomputeWinners(entrants, BigInt(resolved.seed), rule, winnerCount);
+        if (alive) setResult({ match: sameAddresses(resolved.winners, recomputed), seed: resolved.seed, winners: resolved.winners });
       } catch (e: any) {
         if (alive) setMsg(e.message || String(e));
       }
     })();
     return () => { alive = false; };
-  }, [config.chainId, config.giveaway, id, rule, winnerCount]);
+  }, [config.chainId, config.giveaway, id, rule, winnerCount, resolved]);
 
   if (msg) return <p className="small warn">{msg}</p>;
   if (!result) return <p className="small muted">Recomputing the draw in your browser…</p>;

@@ -37,6 +37,8 @@ export interface GiveawayView {
   title?: string;
   description?: string;
   visibility?: "public" | "private";
+  /** The resolved draw, recorded by the backend watcher, so the web verifies without scanning logs. */
+  resolved?: { seed: string; winners: string[]; perWinner: string; tx: string | null } | null;
 }
 
 export interface PollView {
@@ -86,6 +88,7 @@ export interface AccountProfile {
   payoutAddress: string | null;
   createdAt: number;
   hasSeat: boolean;
+  enteredGiveaways?: number[];
   telegramLinked: boolean;
   stats: {
     entries: number;

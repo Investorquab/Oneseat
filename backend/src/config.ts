@@ -142,6 +142,11 @@ export const config = {
   sweepGasMode: (opt("SWEEP_GAS_MODE") === "fee-currency" ? "fee-currency" : "celo") as "celo" | "fee-currency",
   sweepFeeCurrency: (opt("SWEEP_FEE_CURRENCY") || opt("FEE_CURRENCY")) as `0x${string}` | undefined,
 
+  // Event sync (watcher). Historical giveaway/poll events are backfilled from this block in chunks that
+  // respect the RPC provider's getLogs range cap (Forno allows 5000). Defaults to the mainnet deploy block.
+  giveawayFromBlock: opt("GIVEAWAY_FROM_BLOCK") || (isMainnet ? "84524069" : "0"),
+  logChunkBlocks: Number(opt("LOG_CHUNK_BLOCKS") || 2000),
+
   // Server.
   port: Number(opt("PORT") || 8080),
   databasePath: opt("DATABASE_PATH") || "./oneseat.sqlite",
