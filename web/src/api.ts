@@ -75,6 +75,8 @@ export const api = {
   // The on-chain host registers a giveaway's title + visibility (signed by their wallet). Private returns a token.
   setGiveawayMeta: (id: number, body: { visibility: "public" | "private"; title?: string; description?: string; address: string; signature: string }) =>
     post<{ ok: boolean; reason?: string; visibility?: string; joinToken?: string }>(`/api/giveaways/${id}/meta`, body, undefined, true),
+  setPollMeta: (id: number, body: { question: string; options: string[]; address: string; signature: string }) =>
+    post<{ ok: boolean; reason?: string }>(`/api/polls/${id}/meta`, body, undefined, true),
 };
 
 export type RegisterStatus =

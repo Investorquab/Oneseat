@@ -53,7 +53,7 @@ export type AccountState = ReturnType<typeof useAccount>;
 export function AccountView({ config, account }: { config: ApiConfig | null; account: AccountState }) {
   if (config && config.accounts === false) {
     return (
-      <section className="panel">
+      <section className="panel focus">
         <h2>Account</h2>
         <p className="muted">Accounts are not enabled on this OneSeat server (it needs ACCOUNT_ENC_KEY).</p>
       </section>
@@ -67,7 +67,7 @@ export function AccountView({ config, account }: { config: ApiConfig | null; acc
 function SignIn({ account }: { account: AccountState }) {
   const [mode, setMode] = useState<"choose" | "verify" | "login">("choose");
   return (
-    <section className="panel">
+    <section className="panel focus">
       <h2>Your OneSeat account</h2>
       <p className="muted">
         One real person, one account. Verify once with Self (one passport scan) and use the same account on any

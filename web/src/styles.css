@@ -264,6 +264,9 @@ button.vote:hover { background: var(--accent); transform: translateY(-1px); }
 
 .panel { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius-lg); padding: clamp(1.3rem, 3vw, 1.9rem); box-shadow: var(--shadow); }
 .panel h2 { font-family: var(--display); margin-bottom: 0.4rem; font-size: 1.6rem; }
+/* A focused screen (sign in, host): a centred, constrained column so forms read as intentional. */
+.panel.focus { max-width: 44rem; margin: 0.5rem auto; }
+.panel.focus .form { max-width: none; }
 
 label { display: flex; flex-direction: column; gap: 0.3rem; font-size: 0.82rem; font-weight: 600; color: var(--muted); }
 input, select { font: inherit; font-size: 0.95rem; padding: 0.6rem 0.8rem; color: var(--ink); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--paper-2); transition: border-color 0.15s ease, box-shadow 0.15s ease; }
@@ -284,10 +287,16 @@ code { font-family: var(--mono); background: rgba(21,24,15,0.06); padding: 0.1re
 .verdict strong { display: block; margin-bottom: 0.4rem; }
 
 .forms { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 0.9rem; margin-top: 1.2rem; }
-.form { display: flex; flex-direction: column; gap: 0.7rem; background: var(--paper-2); border: 1px solid var(--line); border-radius: var(--radius); padding: 1.2rem; margin-top: 1rem; max-width: 34rem; }
+.form { display: flex; flex-direction: column; gap: 0.7rem; background: var(--paper-2); border: 1px solid var(--line); border-radius: var(--radius); padding: 1.2rem; margin-top: 1rem; }
 .form h3 { font-family: var(--display); font-size: 1.15rem; }
 .field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 0.7rem; }
 .chip-back { align-self: flex-start; font-size: 0.82rem !important; padding: 0.38rem 0.8rem !important; }
+.opts { display: flex; flex-direction: column; gap: 0.5rem; }
+.opts-label { font-size: 0.82rem; font-weight: 600; color: var(--muted); }
+.opt-row { display: flex; gap: 0.5rem; align-items: center; }
+.opt-row input { flex: 1; }
+.opt-x { width: 2.3rem !important; height: 2.3rem; padding: 0 !important; display: grid; place-items: center; font-size: 1.3rem !important; line-height: 1; color: var(--muted); border-radius: 50% !important; flex: none; }
+.opt-add { align-self: flex-start; font-size: 0.86rem !important; padding: 0.42rem 0.9rem !important; }
 
 /* Giveaway card: top row (info + actions) plus an optional expanded result below. */
 .gc-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; width: 100%; }

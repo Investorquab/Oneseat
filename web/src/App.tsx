@@ -714,8 +714,9 @@ function Host({ config }: { config: ApiConfig | null }) {
   const [visibility, setVisibility] = useState<"public" | "private">("public");
   const [shareLink, setShareLink] = useState<string | null>(null);
 
-  // Poll form
-  const [options, setOptions] = useState("3");
+  // Poll form (admin-defined question + options)
+  const [question, setQuestion] = useState("");
+  const [pollOptions, setPollOptions] = useState<string[]>(["", ""]);
   const [closeAt, setCloseAt] = useState(() => localDatetime(hoursFromNow(24)));
 
   const tokens = config?.tokens ?? {};
@@ -773,20 +774,31 @@ function Host({ config }: { config: ApiConfig | null }) {
 
   async function createPoll() {
     if (!config?.poll || !wallet || !account) return;
+    const opts = pollOptions.map((o) => o.trim()).filter(Boolean);
+    if (opts.length < 2) return setStatus("Add at least 2 options.");
+    if (opts.length > 32) return setStatus("A poll can have at most 32 options.");
+    if (new Set(opts.map((o) => o.toLowerCase())).size !== opts.length) return setStatus("Options must be unique.");
     setStatus("Creating poll…");
     try {
       const pc = publicClientFor(config.chainId);
+      const pollAddr = config.poll as Address;
+      const newId = Number(await pc.readContract({ address: pollAddr, abi: pollAbi, functionName: "nextId" }));
       const block = await pc.getBlockNumber();
       const h = await wallet.writeContract({
-        address: config.poll as Address,
+        address: pollAddr,
         abi: pollAbi,
         functionName: "createPoll",
-        args: [Number(options), blockAt(closeAt, block), PollMode.OffChainTap],
+        args: [opts.length, blockAt(closeAt, block), PollMode.OffChainTap],
         account,
         chain: wallet.chain,
       });
       await pc.waitForTransactionReceipt({ hash: h });
-      setStatus(`Poll created - tx ${short(h)}`);
+      setStatus("Sign to set the question and options…");
+      const signature = await wallet.signMessage({ account, message: `OneSeat: register poll #${newId}` });
+      await api.setPollMeta(newId, { question: question || `Poll #${newId}`, options: opts, address: account, signature });
+      setStatus(`Poll #${newId} created - tx ${short(h)}`);
+      setQuestion("");
+      setPollOptions(["", ""]);
       setMode(null);
     } catch (e: any) {
       setStatus(`${e.shortMessage || e.message || e}`);
@@ -796,7 +808,7 @@ function Host({ config }: { config: ApiConfig | null }) {
   if (!config) return <p className="muted">Loading…</p>;
 
   return (
-    <section className="panel">
+    <section className="panel focus">
       <h2>Host a drop</h2>
       {!account ? (
         <p className="muted">Connect your wallet to fund a giveaway or open a poll.</p>
@@ -849,7 +861,21 @@ function Host({ config }: { config: ApiConfig | null }) {
         <div className="form">
           <button className="chip-back" onClick={() => setMode(null)}>← Back</button>
           <h3>New poll</h3>
-          <label>Number of options (2-32)<input value={options} onChange={(e) => setOptions(e.target.value)} /></label>
+          <label>Question<input value={question} onChange={(e) => setQuestion(e.target.value)} placeholder="Which stablecoin should we add next?" /></label>
+          <div className="opts">
+            <span className="opts-label">Options</span>
+            {pollOptions.map((o, i) => (
+              <div className="opt-row" key={i}>
+                <input value={o} onChange={(e) => setPollOptions((a) => a.map((x, j) => (j === i ? e.target.value : x)))} placeholder={`Option ${i + 1}`} />
+                {pollOptions.length > 2 && (
+                  <button className="opt-x" aria-label="Remove option" onClick={() => setPollOptions((a) => a.filter((_, j) => j !== i))}>×</button>
+                )}
+              </div>
+            ))}
+            {pollOptions.length < 32 && (
+              <button className="opt-add" onClick={() => setPollOptions((a) => [...a, ""])}>+ Add option</button>
+            )}
+          </div>
           <label>Closes at<input type="datetime-local" value={closeAt} onChange={(e) => setCloseAt(e.target.value)} /></label>
           <button className="primary" onClick={createPoll}>Create poll</button>
         </div>
