@@ -20,6 +20,10 @@ export const verifier = SelfAgentVerifier.create()
   .registry(config.selfRegistry)
   .rpc(verifierRpc)
   .sybilLimit(1000)
+  // The x402 join flow re-sends the same signed request once (first call -> 402, retried with payment),
+  // which the in-memory replay cache would reject as a replay. One seat/entry/vote per human is already
+  // enforced by the nullifier (on-chain and in the DB), so this check is redundant here; turn it off.
+  .replayProtection(false)
   .build();
 
 /**
