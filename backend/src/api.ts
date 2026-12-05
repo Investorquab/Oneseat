@@ -53,6 +53,9 @@ export function createApp(opts: AppOptions = {}) {
       joinPrice: config.joinPrice,
       entryPrice: config.entryPrice,
       usdc: config.usdc,
+      // All stablecoins known on this network (by symbol), so the web app can label and format a prize
+      // funded in any of them (prizes are decoupled from the USDC join token).
+      stables: config.stables,
       publicUrl: config.publicUrl,
       accounts: accountsEnabled(),
     });
