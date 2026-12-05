@@ -44,6 +44,24 @@ const NETWORKS: Record<NetworkName, NetworkConfig> = {
 
 const net = NETWORKS[NETWORK];
 
+/**
+ * The dollar stablecoin the x402 join (and operator-funded prizes) use. Pick with STABLE=USDC|USDT|USAT.
+ * All three settle gaslessly over the Celo x402 facilitator via EIP-3009; the EIP-712 name/version differ
+ * per token and must be exact. Testnet only has USDC.
+ */
+const STABLES: Record<NetworkName, Record<string, { address: `0x${string}`; name: string; version: string; decimals: number }>> = {
+  mainnet: {
+    USDC: { address: "0xcebA9300f2b948710d2653dD7B07f33A8B32118C", name: "USDC", version: "2", decimals: 6 },
+    USDT: { address: "0x48065fbBE25f71C9282ddf5e1cD6D6A887483D5e", name: "Tether USD", version: "1", decimals: 6 },
+    USAT: { address: "0xD2ab3C9A02DBBAB236BfEC45D1d755DF4267F771", name: "Tether America USD", version: "1", decimals: 6 },
+  },
+  testnet: {
+    USDC: { address: "0x01C5C0122039549AD1493B8220cABEdD739BC44E", name: "USDC", version: "2", decimals: 6 },
+  },
+};
+const STABLE = (process.env.STABLE || "USDC").toUpperCase();
+const stable = STABLES[NETWORK][STABLE] ?? net.usdc;
+
 function opt(name: string): string | undefined {
   const v = process.env[name];
   return v && v.length > 0 ? v : undefined;
@@ -53,6 +71,8 @@ export const config = {
   network: NETWORK,
   isMainnet,
   ...net,
+  // The active stablecoin for x402 join + prizes (chosen by STABLE; overrides net.usdc).
+  usdc: stable,
 
   // Deployed OneSeat contracts (from contracts/deployments/<network>.json).
   giveawayAddress: opt("GIVEAWAY_ADDRESS") as `0x${string}` | undefined,
