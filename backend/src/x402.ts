@@ -31,6 +31,37 @@ export function joinPaymentMiddleware(): (req: Request, res: Response, next: Nex
     },
   });
 
+  // Diagnostic: the x402 middleware turns a failed verify/settle into an empty 402 with no reason.
+  // Wrap the facilitator so the real outcome (isValid/invalidReason, success/errorReason, tx) is logged.
+  const fac = facilitator as unknown as {
+    verify: (p: unknown, r: unknown) => Promise<Record<string, unknown>>;
+    settle: (p: unknown, r: unknown) => Promise<Record<string, unknown>>;
+  };
+  const origVerify = fac.verify.bind(facilitator);
+  const origSettle = fac.settle.bind(facilitator);
+  fac.verify = async (p, r) => {
+    try {
+      const res = await origVerify(p, r);
+      console.log("[x402.verify]", JSON.stringify({ isValid: res?.isValid, invalidReason: res?.invalidReason, payer: res?.payer }));
+      return res;
+    } catch (e) {
+      const err = e as { status?: number; data?: unknown; message?: string };
+      console.error("[x402.verify] threw", err?.status ?? "", JSON.stringify(err?.data ?? err?.message ?? String(e)));
+      throw e;
+    }
+  };
+  fac.settle = async (p, r) => {
+    try {
+      const res = await origSettle(p, r);
+      console.log("[x402.settle]", JSON.stringify({ success: res?.success, errorReason: res?.errorReason, transaction: res?.transaction, network: res?.network }));
+      return res;
+    } catch (e) {
+      const err = e as { status?: number; data?: unknown; message?: string };
+      console.error("[x402.settle] threw", err?.status ?? "", JSON.stringify(err?.data ?? err?.message ?? String(e)));
+      throw e;
+    }
+  };
+
   const server = new x402ResourceServer(facilitator).register(config.caip2 as Network, new ExactEvmScheme());
 
   const routes: RoutesConfig = {
