@@ -77,7 +77,17 @@ export function createApp(opts: AppOptions = {}) {
 
   // ---- JOIN: Self gate -> x402 payment -> record seat ----
   // Unverified agents never reach the paywall (401). Verified-but-unpaid get 402. Verified+paid: a seat.
-  app.post("/api/join", requireHuman(), joinPaymentMiddleware(), (req: Request, res: Response) => {
+  // Diagnostic: log whether the buyer sent a payment header and whether settlement produced a response.
+  const logJoin = (req: Request, res: Response, next: NextFunction) => {
+    const inboundPayment = Boolean(req.header("x-payment") || req.header("X-PAYMENT") || req.header("payment"));
+    res.on("finish", () => {
+      console.log(
+        `[join] status=${res.statusCode} inboundPayment=${inboundPayment} settleResponse=${res.getHeader("x-payment-response") ? "yes" : "no"} stable=${config.usdc.name}`
+      );
+    });
+    next();
+  };
+  app.post("/api/join", logJoin, requireHuman(), joinPaymentMiddleware(), (req: Request, res: Response) => {
     const agent = acting(req);
     const { seat, alreadyHadSeat } = service.activateSeat(agent, settlementTx(res));
     res.json({ ok: true, alreadyHadSeat, seat });
