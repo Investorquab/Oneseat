@@ -36,6 +36,7 @@ export interface GiveawayView {
   entrantCount: number;
   title?: string;
   description?: string;
+  visibility?: "public" | "private";
 }
 
 export interface PollView {
@@ -65,9 +66,13 @@ export const api = {
   setPayout: (accountKey: string, payoutAddress: string | null) =>
     post<{ ok: true; account: AccountProfile }>("/api/account/payout", { payoutAddress }, accountKey),
   sweep: (accountKey: string) => post<{ ok: boolean; status: string; swept?: { token: string; amount: string; tx: string }[] }>("/api/account/sweep", {}, accountKey),
-  enter: (accountKey: string, id: number) => post<{ ok: boolean; reason?: string }>(`/api/giveaways/${id}/enter`, {}, accountKey, true),
+  enter: (accountKey: string, id: number, joinToken?: string) =>
+    post<{ ok: boolean; reason?: string }>(`/api/giveaways/${id}/enter`, {}, accountKey, true, joinToken ? { "x-oneseat-join-token": joinToken } : undefined),
   vote: (accountKey: string, id: number, option: number) =>
     post<{ ok: boolean; reason?: string }>(`/api/polls/${id}/vote`, { option }, accountKey, true),
+  // The on-chain host registers a giveaway's title + visibility (signed by their wallet). Private returns a token.
+  setGiveawayMeta: (id: number, body: { visibility: "public" | "private"; title?: string; description?: string; address: string; signature: string }) =>
+    post<{ ok: boolean; reason?: string; visibility?: string; joinToken?: string }>(`/api/giveaways/${id}/meta`, body, undefined, true),
 };
 
 export type RegisterStatus =
@@ -91,12 +96,13 @@ export interface AccountProfile {
 }
 
 /** POST JSON. The account key rides in a header, never in the URL. `allowError` returns 4xx bodies. */
-async function post<T>(path: string, body: unknown, accountKey?: string, allowError = false): Promise<T> {
+async function post<T>(path: string, body: unknown, accountKey?: string, allowError = false, extraHeaders?: Record<string, string>): Promise<T> {
   const res = await fetch(`${BASE}${path}`, {
     method: "POST",
     headers: {
       "content-type": "application/json",
       ...(accountKey ? { "x-oneseat-account-key": accountKey } : {}),
+      ...(extraHeaders ?? {}),
     },
     body: JSON.stringify(body),
   });

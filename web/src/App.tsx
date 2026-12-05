@@ -24,6 +24,7 @@ const REASON: Record<string, string> = {
   closed: "Voting has closed.",
   not_tap_mode: "This one takes on-chain participation only.",
   bad_option: "Invalid option.",
+  private: "This is a private giveaway. Open it from your invite link to enter.",
 };
 
 export function App() {
@@ -32,7 +33,10 @@ export function App() {
   const [err, setErr] = useState<string | null>(null);
   const account = useAccount();
   const [view, setView] = useState<"landing" | "app">(() =>
-    /^#(app|giveaways|polls|verify|host|account)/.test(window.location.hash) ? "app" : "landing"
+    /^#(app|giveaways|polls|verify|host|account)/.test(window.location.hash) ||
+    new URLSearchParams(window.location.search).has("g")
+      ? "app"
+      : "landing"
   );
 
   useEffect(() => {
@@ -475,7 +479,7 @@ function useGiveaways(config: ApiConfig | null) {
         ids.map(async (id) => {
           const g = (await pc.readContract({ address: addr, abi: giveawayAbi, functionName: "getGiveaway", args: [id] })) as any;
           const meta = await api.giveaway(Number(id)).catch(() => null);
-          return { id: Number(id), host: g[0], token: g[1], prize: g[2], winnerCount: g[3], rule: g[4], entryMode: g[5], drawBlock: g[6], state: g[7], entrantCount: g[8], title: meta?.title, description: meta?.description };
+          return { id: Number(id), host: g[0], token: g[1], prize: g[2], winnerCount: g[3], rule: g[4], entryMode: g[5], drawBlock: g[6], state: g[7], entrantCount: g[8], title: meta?.title, description: meta?.description, visibility: meta?.visibility ?? "public" };
         })
       );
       setItems(rows);
@@ -489,6 +493,10 @@ function Giveaways({ config, account, onLogin }: { config: ApiConfig | null; acc
   const { items, loading } = useGiveaways(config);
   const [notes, setNotes] = useState<Record<number, string>>({});
   const [open, setOpen] = useState<Record<number, boolean>>({});
+  // A private giveaway is opened via a share link ?g=<id>&t=<token>; the token lets this browser enter it.
+  const linkParams = new URLSearchParams(window.location.search);
+  const linkId = linkParams.get("g");
+  const linkToken = linkParams.get("t") || undefined;
   if (!config?.giveaway) return <Empty what="giveaway contract" />;
   if (loading) return <p className="muted">Loading giveaways…</p>;
   if (items.length === 0) return <p className="muted">No giveaways yet. Host one from the Host tab.</p>;
@@ -497,8 +505,8 @@ function Giveaways({ config, account, onLogin }: { config: ApiConfig | null; acc
     if (!account.accountKey) return onLogin();
     setNotes((n) => ({ ...n, [id]: "Entering…" }));
     try {
-      const r = await api.enter(account.accountKey, id);
-      setNotes((n) => ({ ...n, [id]: r.ok ? "✅ You're in! Your entry is committed on-chain shortly." : REASON[r.reason ?? ""] ?? "Could not enter." }));
+      const r = await api.enter(account.accountKey, id, String(id) === linkId ? linkToken : undefined);
+      setNotes((n) => ({ ...n, [id]: r.ok ? "You're in. Your entry is committed on-chain shortly." : REASON[r.reason ?? ""] ?? "Could not enter." }));
     } catch (e: any) {
       setNotes((n) => ({ ...n, [id]: `⚠️ ${e.message}` }));
     }
@@ -510,20 +518,25 @@ function Giveaways({ config, account, onLogin }: { config: ApiConfig | null; acc
         <h2>Live giveaways</h2>
         <p>One seat per person, even across many wallets. A verified agent pays a small x402 fee to enter; the web path enters with one tap.</p>
       </div>
+      {linkId && items.some((g) => String(g.id) === linkId && g.visibility === "private") && (
+        <div className="prompt">
+          You opened a <strong>private giveaway</strong> from an invite link. Only people with this link can enter it.
+        </div>
+      )}
       <section className="list">
       {!account.profile && (
         <p className="muted small">
           <a href="#account" onClick={(e) => { e.preventDefault(); onLogin(); }}>Verify with Self</a> or log in to enter with one tap.
         </p>
       )}
-      {items.map((g) => {
+      {items.filter((g) => g.visibility !== "private" || String(g.id) === linkId).map((g) => {
         const canTap = g.state === 0 && g.entryMode === EntryMode.OffChainTap;
         const resolved = g.state === 1;
         return (
           <div className="row-card col" key={g.id}>
             <div className="gc-top">
               <div>
-                <h3>{g.title || `Giveaway #${g.id}`}</h3>
+                <h3>{g.title || `Giveaway #${g.id}`}{g.visibility === "private" && <span className="tag-private">private</span>}</h3>
                 {g.description && <p className="muted">{g.description}</p>}
                 <p className="meta">
                   Prize {formatPrize(config, g.token, g.prize)} · {ruleName[g.rule]} · {g.winnerCount} winner(s) · {g.entrantCount.toString()} entrant(s)
@@ -671,11 +684,14 @@ function Host({ config }: { config: ApiConfig | null }) {
   const [mode, setMode] = useState<null | "giveaway" | "poll">(null);
 
   // Giveaway form
+  const [title, setTitle] = useState("");
   const [prize, setPrize] = useState("1");
   const [token, setToken] = useState("USDC");
   const [winners, setWinners] = useState("1");
   const [rule, setRule] = useState<number>(Rule.Random);
   const [drawAt, setDrawAt] = useState(() => localDatetime(hoursFromNow(24)));
+  const [visibility, setVisibility] = useState<"public" | "private">("public");
+  const [shareLink, setShareLink] = useState<string | null>(null);
 
   // Poll form
   const [options, setOptions] = useState("3");
@@ -693,12 +709,14 @@ function Host({ config }: { config: ApiConfig | null }) {
   async function createGiveaway() {
     if (!config?.giveaway || !wallet || !account) return;
     const tk = tokens[token] ?? { address: config.usdc.address, decimals: config.usdc.decimals };
+    setShareLink(null);
     setStatus("Approving prize…");
     try {
       const pc = publicClientFor(config.chainId);
       const tokenAddr = tk.address as Address;
       const amount = parseUnits(prize, tk.decimals);
       const giv = config.giveaway as Address;
+      const newId = Number(await pc.readContract({ address: giv, abi: giveawayAbi, functionName: "nextId" }));
       const allowance = (await pc.readContract({ address: tokenAddr, abi: erc20Abi, functionName: "allowance", args: [account, giv] })) as bigint;
       if (allowance < amount) {
         const h = await wallet.writeContract({ address: tokenAddr, abi: erc20Abi, functionName: "approve", args: [giv, amount], account, chain: wallet.chain });
@@ -715,7 +733,17 @@ function Host({ config }: { config: ApiConfig | null }) {
         chain: wallet.chain,
       });
       await pc.waitForTransactionReceipt({ hash: h2 });
-      setStatus(`Giveaway created - tx ${short(h2)}`);
+      // Register the title and visibility with the backend, signed by the host wallet.
+      setStatus("Sign to set the title and visibility…");
+      const signature = await wallet.signMessage({ account, message: `OneSeat: register giveaway #${newId} as ${visibility}` });
+      const meta = await api.setGiveawayMeta(newId, { visibility, title: title || `Giveaway #${newId}`, address: account, signature });
+      if (visibility === "private" && meta.joinToken) {
+        setShareLink(`${window.location.origin}/?g=${newId}&t=${meta.joinToken}#app`);
+        setStatus(`Private giveaway #${newId} created. Share the invite link below.`);
+      } else {
+        setStatus(`Giveaway #${newId} created - tx ${short(h2)}`);
+      }
+      setTitle("");
       setMode(null);
     } catch (e: any) {
       setStatus(`${e.shortMessage || e.message || e}`);
@@ -766,6 +794,7 @@ function Host({ config }: { config: ApiConfig | null }) {
         <div className="form">
           <button className="chip-back" onClick={() => setMode(null)}>← Back</button>
           <h3>New giveaway</h3>
+          <label>Title<input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Launch raffle" /></label>
           <div className="field-row">
             <label>Prize amount<input value={prize} onChange={(e) => setPrize(e.target.value)} /></label>
             <label>Currency
@@ -784,7 +813,15 @@ function Host({ config }: { config: ApiConfig | null }) {
               </select>
             </label>
           </div>
-          <label>Draw at<input type="datetime-local" value={drawAt} onChange={(e) => setDrawAt(e.target.value)} /></label>
+          <div className="field-row">
+            <label>Draw at<input type="datetime-local" value={drawAt} onChange={(e) => setDrawAt(e.target.value)} /></label>
+            <label>Who can join
+              <select value={visibility} onChange={(e) => setVisibility(e.target.value as "public" | "private")}>
+                <option value="public">Public - listed on the site</option>
+                <option value="private">Private - invite link only</option>
+              </select>
+            </label>
+          </div>
           <button className="primary" onClick={createGiveaway}>Create &amp; fund</button>
         </div>
       ) : (
@@ -798,6 +835,16 @@ function Host({ config }: { config: ApiConfig | null }) {
       )}
 
       {status && <p className="status">{status}</p>}
+      {shareLink && (
+        <div className="prompt">
+          <strong>Private invite link</strong> - send this to your community. Only people with this link can
+          verify and join; it never appears on the site.
+          <div className="keybox mono" style={{ marginTop: "0.6rem" }}>{shareLink}</div>
+          <div className="row">
+            <button onClick={() => navigator.clipboard?.writeText(shareLink)}>Copy link</button>
+          </div>
+        </div>
+      )}
       <p className="muted small">
         Created in off-chain-tap mode: verified people join through the OneSeat API (Self + x402), and the
         backend commits their entries and votes on-chain under the one-seat rule. The draw happens at the

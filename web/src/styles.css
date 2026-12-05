@@ -296,6 +296,7 @@ code { font-family: var(--mono); background: rgba(21,24,15,0.06); padding: 0.1re
 .keybox { background: var(--paper); border: 1px dashed var(--accent-deep); border-radius: var(--radius-sm); padding: 0.75rem; color: var(--ink); user-select: all; }
 .prompt { background: var(--accent-soft); border: 1px solid #d4ea93; border-radius: var(--radius-sm); padding: 0.85rem 1rem; margin: 0.9rem 0 0.2rem; font-size: 0.92rem; color: var(--ink-2); }
 .prompt strong { color: var(--ink); }
+.tag-private { font-family: var(--sans); font-size: 0.62rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); background: var(--paper); border: 1px solid var(--line); border-radius: 999px; padding: 0.14rem 0.5rem; margin-left: 0.5rem; vertical-align: middle; }
 
 .row { display: flex; align-items: center; gap: 0.7rem; flex-wrap: wrap; margin-top: 0.9rem; }
 
