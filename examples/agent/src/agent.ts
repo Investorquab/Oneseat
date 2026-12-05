@@ -19,6 +19,7 @@
  * Required. Paying it needs the agent to also sign an x402 stablecoin payment - see the README for the
  * buyer wiring. In the backend's dev mode (no x402 key), join completes on the Self signature alone.
  */
+import "dotenv/config"; // load examples/agent/.env if present
 import { SelfAgent } from "@selfxyz/agent-sdk";
 import { installX402 } from "./x402.js";
 
