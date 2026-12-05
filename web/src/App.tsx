@@ -82,33 +82,73 @@ export function App() {
   );
 }
 
+const SETTLEMENTS = [
+  { what: "Join (activate seat)", amount: "0.10 USDC", tx: "0x4ee061c38c2398f7c027fc784e76afffc239cab3b8f32f4cd44c1608cf93ca62" },
+  { what: "Enter a giveaway", amount: "0.02 USDC", tx: "0x03009be39cb824755843e3ecb5140f2c6cd04945a6a68da40a44fe25f402945c" },
+];
+const celoscan = (tx: string) => `https://celoscan.io/tx/${tx}`;
+
+/** Format a prize in whatever stablecoin funded it (prizes are decoupled from the USDC join token). */
+function formatPrize(config: ApiConfig, token: string, prize: bigint): string {
+  const t = token.toLowerCase();
+  for (const [symbol, info] of Object.entries(config.stables ?? {})) {
+    if (info.address.toLowerCase() === t) return `${formatUnits(prize, info.decimals)} ${symbol}`;
+  }
+  if (t === config.usdc.address.toLowerCase()) return `${formatUnits(prize, config.usdc.decimals)} ${config.usdc.name}`;
+  return prize.toString();
+}
+
 function Home({ seats, onStart, onVerify }: { seats: number | null; onStart: () => void; onVerify: () => void }) {
   return (
     <section className="hero">
-      <h1>One verified person, one seat.</h1>
+      <span className="eyebrow">Self Agent ID · x402 · Celo mainnet</span>
+      <h1>One human.<br /><span className="hl">One seat.</span></h1>
       <p className="lede">
-        Fair giveaways and polls on Celo where fifty wallets collapse to a single seat. Each entrant proves
-        a real, unique person with <strong>Self Agent ID</strong> - so bots and multi-wallet farmers can't
-        sweep the prize or stuff the vote.
+        OneSeat is a Self-gated, x402-metered access layer. A verified, human-backed agent gets exactly{" "}
+        <strong>one seat</strong> and pays a tiny fee over <strong>x402</strong> to be served - so bots and
+        multi-wallet farmers can't sweep a prize or stuff a vote. <strong>Self decides who is served; x402
+        meters every action.</strong>
       </p>
-      <div className="cards">
-        <div className="card">
-          <h3>1 · Join once</h3>
-          <p>Your agent proves a Self Agent ID and makes a one-time x402 payment. That binds one seat to the real human behind it.</p>
+
+      <div className="row">
+        <button className="primary" onClick={onStart}>Browse live giveaways</button>
+        <button onClick={onVerify}>Verify with Self</button>
+        {seats !== null && (
+          <span className="stat"><b>{seats}</b> seat{seats === 1 ? "" : "s"} activated</span>
+        )}
+      </div>
+
+      <div className="flow">
+        <div className="step">
+          <div className="num">1</div>
+          <h4>Prove a unique human</h4>
+          <p>An agent presents its Self Agent ID. No valid ID, no service - the door answers 401. One human nullifier, one seat.</p>
         </div>
-        <div className="card">
-          <h3>2 · Enter or vote</h3>
-          <p>Claim a giveaway or cast a vote - one per person, even across many wallets. Everything settles on Celo mainnet.</p>
+        <div className="step">
+          <div className="num">2</div>
+          <h4>Pay over x402</h4>
+          <p>Activating a seat and entering a giveaway each settle a small USDC payment over x402 on Celo - gasless for the agent, metered per action.</p>
         </div>
-        <div className="card">
-          <h3>3 · Verify the draw</h3>
-          <p>Winners are drawn from a future block hash and fixed before it exists. Recompute any result yourself in the browser.</p>
+        <div className="step">
+          <div className="num">3</div>
+          <h4>Play, then verify</h4>
+          <p>Enter raffles and vote, one per person across any wallet. Winners are drawn from a future block and recomputed in your browser.</p>
         </div>
       </div>
-      <div className="row">
-        <button className="primary" onClick={onStart}>Browse giveaways</button>
-        <button onClick={onVerify}>Verify with Self</button>
-        {seats !== null && <span className="stat">🪑 {seats} seats activated</span>}
+
+      <div className="proof">
+        <p className="label">Live on-chain settlements</p>
+        <div className="proof-rows">
+          {SETTLEMENTS.map((s) => (
+            <div className="proof-row" key={s.tx}>
+              <span className="what"><span className="dot" /> {s.what}</span>
+              <span className="amt">{s.amount}</span>
+              <a className="tx" href={celoscan(s.tx)} target="_blank" rel="noreferrer">
+                {s.tx.slice(0, 10)}…{s.tx.slice(-8)} ↗
+              </a>
+            </div>
+          ))}
+        </div>
       </div>
     </section>
   );
@@ -146,8 +186,6 @@ function Giveaways({ config, account, onLogin }: { config: ApiConfig | null; acc
   if (!config?.giveaway) return <Empty what="giveaway contract" />;
   if (loading) return <p className="muted">Loading giveaways…</p>;
   if (items.length === 0) return <p className="muted">No giveaways yet. Host one from the Host tab.</p>;
-  const dec = config.usdc.decimals;
-  const isUsdc = (t: string) => t.toLowerCase() === config.usdc.address.toLowerCase();
 
   async function enter(id: number) {
     if (!account.accountKey) return onLogin();
@@ -161,7 +199,12 @@ function Giveaways({ config, account, onLogin }: { config: ApiConfig | null; acc
   }
 
   return (
-    <section className="list">
+    <>
+      <div className="section-head">
+        <h2>Live giveaways</h2>
+        <p>One seat per person, even across many wallets. A verified agent pays a small x402 fee to enter; the web path enters with one tap.</p>
+      </div>
+      <section className="list">
       {!account.profile && (
         <p className="muted small">
           <a href="#account" onClick={(e) => { e.preventDefault(); onLogin(); }}>Verify with Self</a> or log in to enter with one tap.
@@ -175,7 +218,7 @@ function Giveaways({ config, account, onLogin }: { config: ApiConfig | null; acc
               <h3>🎁 {g.title || `Giveaway #${g.id}`}</h3>
               {g.description && <p className="muted">{g.description}</p>}
               <p className="meta">
-                Prize {isUsdc(g.token) ? `${formatUnits(g.prize, dec)} ${config.usdc.name}` : g.prize.toString()} · {ruleName[g.rule]} · {g.winnerCount} winner(s) · {g.entrantCount.toString()} entrant(s)
+                Prize {formatPrize(config, g.token, g.prize)} · {ruleName[g.rule]} · {g.winnerCount} winner(s) · {g.entrantCount.toString()} entrant(s)
               </p>
               {notes[g.id] && <p className="small status">{notes[g.id]}</p>}
             </div>
@@ -186,7 +229,8 @@ function Giveaways({ config, account, onLogin }: { config: ApiConfig | null; acc
           </div>
         );
       })}
-    </section>
+      </section>
+    </>
   );
 }
 
@@ -227,7 +271,12 @@ function Polls({ config, account, onLogin }: { config: ApiConfig | null; account
   if (!config?.poll) return <Empty what="poll contract" />;
   if (items.length === 0) return <p className="muted">No polls yet.</p>;
   return (
-    <section className="list">
+    <>
+      <div className="section-head">
+        <h2>Polls</h2>
+        <p>One vote per verified person. Tap to cast; the backend commits it on-chain with the one-seat rule.</p>
+      </div>
+      <section className="list">
       {items.map((p) => {
         const total = p.votes || 1;
         const canTap = !p.closed && p.mode === PollMode.OffChainTap;
@@ -249,7 +298,8 @@ function Polls({ config, account, onLogin }: { config: ApiConfig | null; account
           </div>
         );
       })}
-    </section>
+      </section>
+    </>
   );
 }
 

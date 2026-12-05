@@ -13,7 +13,10 @@ export interface ApiConfig {
   giveaway: string | null;
   poll: string | null;
   joinPrice: string;
+  entryPrice?: string;
   usdc: { address: string; name: string; version: string; decimals: number };
+  /** All stablecoins known on this network, by symbol. Used to label/format a prize in any token. */
+  stables?: Record<string, { address: string; name: string; version: string; decimals: number }>;
   publicUrl: string;
   accounts?: boolean;
 }
