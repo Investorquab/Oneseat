@@ -1,0 +1,14 @@
+{
+  "type": "https://eips.ethereum.org/EIPS/eip-8004#registration-v1",
+  "name": "OneSeat",
+  "description": "One verified human, one seat. A Self-gated, x402-metered access layer: a verified, human-backed agent gets exactly one seat and pays a tiny fee over x402 on Celo to be served, for fair, Sybil-resistant giveaways and polls.",
+  "image": "https://one1seat.vercel.app/favicon.svg",
+  "services": [
+    { "name": "web", "endpoint": "https://one1seat.vercel.app", "version": "1" },
+    { "name": "api", "endpoint": "https://oneseat-api.185-7-81-139.sslip.io", "version": "1" }
+  ],
+  "x402Support": true,
+  "active": true,
+  "supportedTrust": [],
+  "registrations": []
+}
