@@ -162,6 +162,22 @@ function Pass({ seats }: { seats: number | null }) {
 const reduceMotion = () =>
   typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+/** Small inline line icons (brand-neutral, consistent), in place of emoji. */
+function Icon({ name, s = 20 }: { name: "self" | "x402" | "seat" | "celo" | "tag"; s?: number }) {
+  const paths = {
+    self: <><path d="M12 3 20 6 V11 C20 16 16 20 12 21 C8 20 4 16 4 11 V6 Z" /><path d="M9 12 11 14 15 10" /></>,
+    x402: <path d="M13 3 5 13 H10 L9 21 17 10 H12 Z" />,
+    seat: <path d="M5 7 H19 V10 A2 2 0 0 0 19 14 V17 H5 V14 A2 2 0 0 0 5 10 Z" />,
+    celo: <><circle cx="12" cy="12" r="8" /><circle cx="12" cy="12" r="3.4" /></>,
+    tag: <><path d="M4 4 H12 L20 12 L12 20 L4 12 Z" /><circle cx="8" cy="8" r="1.3" fill="#15180f" /></>,
+  } as const;
+  return (
+    <svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="#15180f" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      {paths[name]}
+    </svg>
+  );
+}
+
 function Node({ x, y, w, title, sub, accent }: { x: number; y: number; w: number; title: string; sub?: string; accent?: boolean }) {
   return (
     <g>
@@ -317,19 +333,19 @@ function Landing({ seats, onOpenApp }: { seats: number | null; onOpenApp: () => 
           </div>
           <div className="agent-cards">
             <div className="acard">
-              <div className="ic">🛂</div>
+              <div className="ic"><Icon name="self" /></div>
               <h3>Self Agent ID</h3>
               <p>An agent presents its Self Agent ID. No valid ID, no service.</p>
               <div className="chips"><span className="chip bad">401 · no ID</span><span className="chip ok">verified · served</span></div>
             </div>
             <div className="acard">
-              <div className="ic">💸</div>
+              <div className="ic"><Icon name="x402" /></div>
               <h3>x402 on Celo</h3>
               <p>Activating a seat and entering a giveaway each settle a tiny USDC payment, gasless for the agent.</p>
               <div className="chips"><span className="chip neutral">join · 0.10</span><span className="chip neutral">enter · 0.02</span><span className="chip ok">settled</span></div>
             </div>
             <div className="acard">
-              <div className="ic">🎟️</div>
+              <div className="ic"><Icon name="seat" /></div>
               <h3>One seat</h3>
               <p>One human nullifier, one seat, across any number of wallets. Winners from a future block.</p>
               <div className="chips"><span className="chip ok">1 human · 1 seat</span><span className="chip neutral">provably fair</span></div>
@@ -364,10 +380,10 @@ function Landing({ seats, onOpenApp }: { seats: number | null; onOpenApp: () => 
             <h2>Standards, not lock-in.</h2>
           </div>
           <div className="rails">
-            <div className="rail"><span className="rd">🛂</span><div>Self Agent ID<small>proves the human</small></div></div>
-            <div className="rail"><span className="rd">⚡</span><div>x402<small>meters the payment</small></div></div>
-            <div className="rail"><span className="rd">🌿</span><div>Celo<small>settles on mainnet</small></div></div>
-            <div className="rail"><span className="rd">🔖</span><div>ERC-8021<small>attribution tag</small></div></div>
+            <div className="rail"><span className="rd"><Icon name="self" s={16} /></span><div>Self Agent ID<small>proves the human</small></div></div>
+            <div className="rail"><span className="rd"><Icon name="x402" s={16} /></span><div>x402<small>meters the payment</small></div></div>
+            <div className="rail"><span className="rd"><Icon name="celo" s={16} /></span><div>Celo<small>settles on mainnet</small></div></div>
+            <div className="rail"><span className="rd"><Icon name="tag" s={16} /></span><div>ERC-8021<small>attribution tag</small></div></div>
           </div>
         </div>
       </section>
