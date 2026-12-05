@@ -5,6 +5,37 @@ import { ExactEvmScheme } from "@x402/evm/exact/server";
 import { paymentMiddleware } from "@x402/express";
 import { config, x402Live } from "./config.js";
 
+// TEMP DIAGNOSTIC - remove before final submission.
+// Logs the verbatim facilitator HTTP exchange (verify / settle / supported) at the fetch level, below
+// all SDK indirection. This is the decisive signal: if [FAC >> .../settle] never appears, settlement is
+// never attempted, and the empty 402 comes from a pre-settle branch in the x402 resource server.
+let facLoggerInstalled = false;
+function installFacilitatorFetchLogger(): void {
+  if (facLoggerInstalled) return;
+  facLoggerInstalled = true;
+  /* eslint-disable @typescript-eslint/no-explicit-any */
+  const base: any = globalThis.fetch;
+  const host = (() => {
+    try {
+      return new URL(config.x402Facilitator).host;
+    } catch {
+      return "api.x402.celo.org";
+    }
+  })();
+  (globalThis as any).fetch = async (input: any, init: any) => {
+    const url = typeof input === "string" ? input : input?.url ?? String(input);
+    const isFac = typeof url === "string" && url.includes(host);
+    if (isFac && init?.body) console.log("[FAC >>]", url, String(init.body).slice(0, 2000));
+    const res = await base(input, init);
+    if (isFac) {
+      const text = await res.clone().text().catch(() => "");
+      console.log("[FAC <<]", url, res.status, text.slice(0, 2000));
+    }
+    return res;
+  };
+  /* eslint-enable @typescript-eslint/no-explicit-any */
+}
+
 /**
  * The x402 "join" paywall for OneSeat.
  *
@@ -21,6 +52,8 @@ export function joinPaymentMiddleware(): (req: Request, res: Response, next: Nex
   if (!x402Live) {
     return (_req, _res, next) => next();
   }
+
+  installFacilitatorFetchLogger();
 
   const facilitator = new HTTPFacilitatorClient({
     url: config.x402Facilitator,
@@ -43,6 +76,7 @@ export function joinPaymentMiddleware(): (req: Request, res: Response, next: Nex
     try {
       const res = await origVerify(p, r);
       console.log("[x402.verify]", JSON.stringify({ isValid: res?.isValid, invalidReason: res?.invalidReason, payer: res?.payer }));
+      console.log("[x402.verify.full]", JSON.stringify(res));
       return res;
     } catch (e) {
       const err = e as { status?: number; data?: unknown; message?: string };
@@ -63,6 +97,33 @@ export function joinPaymentMiddleware(): (req: Request, res: Response, next: Nex
   };
 
   const server = new x402ResourceServer(facilitator).register(config.caip2 as Network, new ExactEvmScheme());
+
+  // TEMP DIAGNOSTIC - remove before final submission.
+  // Wrap the resource server (not just the facilitator client). verifyPayment's result carries skipHandler
+  // and the afterVerify outcome; settlePayment firing (or not) tells us whether the empty 402 is a
+  // pre-settle short-circuit. The facilitator-client settle wrapper above only fires if settle is reached.
+  const srv = server as unknown as {
+    verifyPayment: (...a: unknown[]) => Promise<Record<string, unknown>>;
+    settlePayment: (...a: unknown[]) => Promise<Record<string, unknown>>;
+  };
+  const origVerifyPayment = srv.verifyPayment.bind(server);
+  const origSettlePayment = srv.settlePayment.bind(server);
+  srv.verifyPayment = async (...a) => {
+    const res = await origVerifyPayment(...a);
+    console.log("[x402.srv.verifyPayment]", JSON.stringify(res));
+    return res;
+  };
+  srv.settlePayment = async (...a) => {
+    console.log("[x402.srv.settlePayment] reached");
+    try {
+      const res = await origSettlePayment(...a);
+      console.log("[x402.srv.settlePayment]", JSON.stringify({ success: res?.success, errorReason: res?.errorReason, transaction: res?.transaction }));
+      return res;
+    } catch (e) {
+      console.error("[x402.srv.settlePayment] threw", JSON.stringify((e as { message?: string })?.message ?? String(e)));
+      throw e;
+    }
+  };
 
   const routes: RoutesConfig = {
     "POST /api/join": {
