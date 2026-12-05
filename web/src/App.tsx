@@ -70,7 +70,24 @@ function AppShell({
   err: string | null;
   onHome: () => void;
 }) {
-  const [tab, setTab] = useState<Tab>("giveaways");
+  const appTabFromHash = (): Tab | null => {
+    const m = window.location.hash.match(/^#app\/([a-z]+)/);
+    const t = m?.[1] as Tab | undefined;
+    return t && (TABS as string[]).includes(t) ? (t as Tab) : null;
+  };
+  const [tab, setTabState] = useState<Tab>(() => appTabFromHash() ?? "giveaways");
+  const setTab = (t: Tab) => {
+    setTabState(t);
+    window.history.replaceState(null, "", `#app/${t}`);
+  };
+  useEffect(() => {
+    const onHash = () => {
+      const t = appTabFromHash();
+      if (t) setTabState(t);
+    };
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
   // Sign-in-first, progressive disclosure: the feature nav and tabs appear only once the visitor is
   // verified. Until then the app shows just the verify / log-in screen with a bare header.
   const signedIn = Boolean(account.profile);
@@ -94,7 +111,7 @@ function AppShell({
           <div className="right">
             {config && <span className="net">{config.network}</span>}
             {signedIn && account.profile && (
-              <button className="account-chip" onClick={() => setTab("account")}>
+              <button className={`account-chip${tab === "account" ? " active" : ""}`} onClick={() => setTab("account")}>
                 {short(account.profile.agentAddress)}
               </button>
             )}

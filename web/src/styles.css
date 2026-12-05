@@ -214,6 +214,7 @@ section.block.alt { background: var(--paper-2); border-top: 1px solid var(--line
 .net::before { content: ""; width: 0.4rem; height: 0.4rem; border-radius: 50%; background: var(--accent-deep); }
 .account-chip { display: inline-flex; align-items: center; gap: 0.4rem; font-weight: 600; font-size: 0.86rem; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 0.34rem 0.8rem; cursor: pointer; }
 .account-chip:hover { border-color: var(--ink); }
+.account-chip.active { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
 
 .app-main { flex: 1; width: 100%; max-width: var(--maxw); margin: 0 auto; padding: clamp(1.4rem, 3vw, 2.4rem) clamp(1.1rem, 4vw, 2rem) 4rem; }
 .app-foot { text-align: center; color: var(--muted); font-size: 0.82rem; padding: 1.4rem; border-top: 1px solid var(--line-soft); }
