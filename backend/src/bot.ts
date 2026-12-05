@@ -79,18 +79,26 @@ export function createBot(): { bot: Bot; notifier: Notifier } | undefined {
   // ---- onboarding --------------------------------------------------------------------------------
 
   bot.command("start", async (ctx) => {
+    const a = ctx.chat?.type === "private" ? linked(ctx.from?.id) : undefined;
     const url = verifyUrl();
+    const web = config.webUrl;
     const kb = new InlineKeyboard();
-    if (canButton(url)) kb.url("Verify with Self", url).row();
-    kb.text("How do I link?", "how_link");
+    if (canButton(web)) kb.url("Open the app", web).row();
+    if (!a && canButton(url)) kb.url("Verify with Self", url).row();
+    kb.text("How it works", "how_link");
+    const intro = a
+      ? `🪑 <b>Welcome back to OneSeat.</b>\nYou're linked to agent <code>${esc(a.agentAddress)}</code>. Tap <b>Enter</b> on any group giveaway, vote in a poll, or open the app.\n\n`
+      : "🪑 <b>OneSeat</b> - one verified human, one seat.\n\n" +
+        "Fair giveaways and polls on Celo where each real person counts once, proven by <b>Self Agent ID</b>. Prizes are locked on-chain and winners are drawn provably-fair.\n\n";
     await ctx.reply(
-      "👤🪑 <b>OneSeat</b> - one verified person, one seat.\n\n" +
-        "Fair giveaways and polls on Celo where each real person counts once, proven by Self Agent ID. Prizes are locked on-chain and winners are drawn provably-fair.\n\n" +
-        "<b>Get started</b>\n" +
-        `1. Verify on the web: ${esc(url)}\n` +
-        "2. Then DM me <code>/link &lt;account key&gt;</code>\n" +
-        "3. Join any giveaway or poll with one tap.\n\n" +
-        "<b>Hosts:</b> add me to your group as an admin, then /giveaway or /poll.",
+      intro +
+        "<b>Join in three steps</b>\n" +
+        `1. Verify once on the web with Self - one passport scan, no wallet: ${esc(url)}\n` +
+        "2. DM me <code>/link &lt;account key&gt;</code>\n" +
+        "3. Tap <b>Enter</b> on any giveaway, or vote in any poll.\n\n" +
+        "<b>Finding giveaways.</b> Public ones appear here in your groups and on the web app. Private ones open only from an <b>invite link</b> the host shares with their community - no link, no entry.\n\n" +
+        "<b>Hosting (group admins).</b> Add me to your group as an admin, then <code>/giveaway</code> or <code>/poll</code>. Choose public (also listed on the web) or private (invite-link only, members at creation).\n\n" +
+        "Commands: /verify · /link · /giveaway · /poll · /mystatus · /stats · /help",
       { parse_mode: "HTML", reply_markup: kb }
     );
   });
