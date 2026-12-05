@@ -193,27 +193,40 @@ function Profile({ config, account }: { config: ApiConfig | null; account: Accou
   const [payout, setPayout] = useState(p.payoutAddress ?? "");
   const [msg, setMsg] = useState<string | null>(null);
   const [showKey, setShowKey] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [sweeping, setSweeping] = useState(false);
   const dec = config?.usdc.decimals ?? 6;
 
   async function savePayout() {
+    if (saving) return;
     if (payout && !isAddress(payout)) return setMsg("That is not a valid address.");
+    setSaving(true);
+    setMsg(null);
     try {
       const r = await api.setPayout(key, payout || null);
-      account.setProfile(r.account);
-      setMsg("✅ Payout address saved. Prizes are swept there automatically.");
+      account.setProfile(r.account); // reflect the authoritative saved address, not local state
+      setEditing(false);
+      setMsg(payout ? "Payout address connected. Prizes are swept there automatically." : "Payout address cleared.");
     } catch (e: any) {
-      setMsg(`⚠️ ${e.message}`);
+      setMsg(e.message);
+    } finally {
+      setSaving(false);
     }
   }
 
   async function sweep() {
+    if (sweeping) return;
+    setSweeping(true);
     setMsg("Sweeping…");
     try {
       const r = await api.sweep(key);
-      setMsg(r.swept && r.swept.length ? `✅ Sent ${r.swept.length} transfer(s) to your payout address.` : "Nothing to sweep right now.");
+      setMsg(r.swept && r.swept.length ? `Sent ${r.swept.length} transfer(s) to your payout address.` : "Nothing to sweep right now.");
       await account.refresh();
     } catch (e: any) {
-      setMsg(`⚠️ ${e.message}`);
+      setMsg(e.message);
+    } finally {
+      setSweeping(false);
     }
   }
 
@@ -240,11 +253,25 @@ function Profile({ config, account }: { config: ApiConfig | null; account: Accou
             Your own wallet. Prizes land on your OneSeat agent wallet and are swept here right away; OneSeat never
             holds your funds.
           </p>
-          <input value={payout} onChange={(e) => setPayout(e.target.value.trim())} placeholder="0x…" />
-          <div className="row">
-            <button className="primary" onClick={savePayout}>Save payout address</button>
-            <button disabled={!p.payoutAddress} onClick={sweep}>Sweep now</button>
-          </div>
+          {p.payoutAddress && !editing ? (
+            <>
+              <div className="connected"><span className="dot" /> Connected <span className="mono">{short(p.payoutAddress)}</span></div>
+              <div className="row">
+                <button onClick={() => { setPayout(p.payoutAddress ?? ""); setEditing(true); }}>Change address</button>
+                <button className="primary" onClick={sweep} disabled={sweeping}>{sweeping ? "Sweeping…" : "Sweep now"}</button>
+              </div>
+            </>
+          ) : (
+            <>
+              <input value={payout} onChange={(e) => setPayout(e.target.value.trim())} placeholder="0x…" />
+              <div className="row">
+                <button className="primary" onClick={savePayout} disabled={saving || (!!payout && !isAddress(payout))}>
+                  {saving ? "Saving…" : "Connect payout address"}
+                </button>
+                {p.payoutAddress && <button onClick={() => { setEditing(false); setPayout(p.payoutAddress ?? ""); }}>Cancel</button>}
+              </div>
+            </>
+          )}
           {p.stats.heldWinnings.length > 0 && (
             <p className="small warn">
               Waiting to be swept:{" "}
