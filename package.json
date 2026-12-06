@@ -10,6 +10,7 @@
   "scripts": {
     "test": "pnpm -r test",
     "build": "pnpm -r build",
+    "judge": "node scripts/judge.mjs",
     "contracts:test": "pnpm --filter @oneseat/contracts test",
     "backend:dev": "pnpm --filter @oneseat/backend dev",
     "web:dev": "pnpm --filter @oneseat/web dev"

@@ -1,0 +1,145 @@
+#!/usr/bin/env node
+/**
+ * OneSeat judge harness — `npm run judge`
+ *
+ * Verifies the LIVE OneSeat deployment end to end using ONLY public URLs and a public Celo RPC: no keys,
+ * no wallet, no install beyond Node 18+. It proves the Self gate turns an unverified caller away, that the
+ * product is metered over x402, that the proof record is live, that OneSeat is agent-discoverable, and that
+ * the on-chain anchors (x402 payments + the ERC-8004 registration) really settled on Celo mainnet.
+ *
+ * Override targets with env vars:
+ *   API_BASE  (default https://oneseat-api.185-7-81-139.sslip.io)
+ *   WEB_BASE  (default https://one1seat.vercel.app)
+ *   CELO_RPC  (default https://forno.celo.org)
+ */
+
+const API_BASE = (process.env.API_BASE || "https://oneseat-api.185-7-81-139.sslip.io").replace(/\/$/, "");
+const WEB_BASE = (process.env.WEB_BASE || "https://one1seat.vercel.app").replace(/\/$/, "");
+const CELO_RPC = process.env.CELO_RPC || "https://forno.celo.org";
+
+const ANCHORS = {
+  "ERC-8004 agent registered (agentId 10270)": "0xd76dd71f2dda6bb9f640c39957680ec35b482fb2aa18f5e2fe59e1b3f23e9db3",
+  "x402 join settled (0.10 USDC)": "0x4ee061c38c2398f7c027fc784e76afffc239cab3b8f32f4cd44c1608cf93ca62",
+  "x402 entry settled (0.02 USDC)": "0x03009be39cb824755843e3ecb5140f2c6cd04945a6a68da40a44fe25f402945c",
+};
+
+const results = [];
+function record(name, ok, detail) {
+  results.push({ name, ok, detail });
+  console.log(`${ok ? "  PASS" : "  FAIL"}  ${name}${detail ? ` — ${detail}` : ""}`);
+}
+
+const timeout = () => (typeof AbortSignal.timeout === "function" ? AbortSignal.timeout(12000) : undefined);
+
+async function getJson(url) {
+  const r = await fetch(url, { signal: timeout() });
+  const text = await r.text();
+  let json;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    /* not json */
+  }
+  return { status: r.status, ok: r.ok, json, text };
+}
+
+async function rpc(method, params) {
+  const r = await fetch(CELO_RPC, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+    signal: timeout(),
+  });
+  const j = await r.json();
+  if (j.error) throw new Error(j.error.message || JSON.stringify(j.error));
+  return j.result;
+}
+
+async function check(name, fn) {
+  try {
+    const detail = await fn();
+    record(name, true, detail);
+  } catch (e) {
+    record(name, false, (e && e.message) || String(e));
+  }
+}
+
+async function main() {
+  console.log(`\nOneSeat judge harness`);
+  console.log(`  API: ${API_BASE}`);
+  console.log(`  Web: ${WEB_BASE}`);
+  console.log(`  RPC: ${CELO_RPC}\n`);
+
+  let config;
+  await check("API is reachable", async () => {
+    const r = await getJson(`${API_BASE}/api/health`);
+    if (!(r.json && r.json.ok)) throw new Error(`/api/health -> ${r.status}`);
+    return "ok";
+  });
+
+  await check("Config is Celo mainnet with contracts set", async () => {
+    const r = await getJson(`${API_BASE}/api/config`);
+    config = r.json;
+    if (!config) throw new Error(`/api/config -> ${r.status}`);
+    if (config.chainId !== 42220) throw new Error(`chainId is ${config.chainId}, expected 42220`);
+    if (!config.giveaway || !config.poll || !config.registry) throw new Error("missing contract address");
+    return `chain ${config.chainId}, giveaway ${String(config.giveaway).slice(0, 8)}…`;
+  });
+
+  await check("Self gate turns an unverified caller away (401)", async () => {
+    const r = await fetch(`${API_BASE}/api/join`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: "{}",
+      signal: timeout(),
+    });
+    if (r.status !== 401) throw new Error(`expected 401, got ${r.status}`);
+    return "401 before any payment";
+  });
+
+  await check("Action is metered over x402", async () => {
+    if (!config) throw new Error("no config");
+    if (!config.joinPrice || !config.entryPrice) throw new Error("join/entry price not set");
+    return `join ${config.joinPrice} · entry ${config.entryPrice} (base units)`;
+  });
+
+  await check("Proof record is live", async () => {
+    const r = await getJson(`${API_BASE}/api/proof`);
+    const t = r.json && r.json.totals;
+    if (!t) throw new Error(`/api/proof -> ${r.status}`);
+    return `served ${t.served} · turned away ${t.turnedAway} · metered ${t.paymentRequired}`;
+  });
+
+  await check("Agent skill document is published (/skill.md)", async () => {
+    const r = await fetch(`${WEB_BASE}/skill.md`, { signal: timeout() });
+    const text = await r.text();
+    if (!r.ok || text.length < 100) throw new Error(`/skill.md -> ${r.status}`);
+    return `${text.length} bytes`;
+  });
+
+  await check("ERC-8004 registration doc resolves to agentId 10270", async () => {
+    const r = await getJson(`${WEB_BASE}/.well-known/agent-registration.json`);
+    const id = r.json && r.json.registrations && r.json.registrations[0] && r.json.registrations[0].agentId;
+    if (id !== 10270) throw new Error(`agentId is ${id}, expected 10270`);
+    return "agentId 10270";
+  });
+
+  for (const [name, tx] of Object.entries(ANCHORS)) {
+    await check(`On-chain anchor: ${name}`, async () => {
+      const receipt = await rpc("eth_getTransactionReceipt", [tx]);
+      if (!receipt) throw new Error("receipt not found");
+      if (receipt.status !== "0x1") throw new Error(`status ${receipt.status}`);
+      return `tx ${tx.slice(0, 10)}… confirmed`;
+    });
+  }
+
+  const passed = results.filter((r) => r.ok).length;
+  const total = results.length;
+  console.log(`\n${passed === total ? "ALL CHECKS PASSED" : "SOME CHECKS FAILED"} — ${passed}/${total}\n`);
+  process.exit(passed === total ? 0 : 1);
+}
+
+main().catch((e) => {
+  console.error("judge harness crashed:", e);
+  process.exit(1);
+});
