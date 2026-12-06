@@ -743,8 +743,10 @@ function Demo({ onHome, onOpenApp }: { onHome: () => void; onOpenApp: () => void
   const [running, setRunning] = useState(false);
   const [proof, setProof] = useState<ProofData | null>(null);
 
-  // Live checks (re-run on demand).
+  // Live checks run ONLY when the judge clicks (runId > 0), so a passive page view never fires the
+  // unverified 401 probe or inflates the "turned away" count.
   useEffect(() => {
+    if (runId === 0) return;
     let alive = true;
     const set = (key: string, state: CheckState, detail?: string) =>
       alive && setChecks((cs) => cs.map((c) => (c.key === key ? { ...c, state, detail } : c)));
@@ -873,13 +875,24 @@ function Demo({ onHome, onOpenApp }: { onHome: () => void; onOpenApp: () => void
 
           <div className="judge-card">
             <div className="judge-top">
-              <span className={`judge-summary ${failed ? "bad" : passed === checks.length ? "ok" : ""}`}>
-                {running ? "Running…" : `${passed}/${checks.length} passed${failed ? ` · ${failed} failed` : ""}`}
+              <span className={`judge-summary ${failed ? "bad" : runId > 0 && passed === checks.length ? "ok" : ""}`}>
+                {running
+                  ? "Running…"
+                  : runId === 0
+                  ? "Not run yet — click Run checks"
+                  : `${passed}/${checks.length} passed${failed ? ` · ${failed} failed` : ""}`}
               </span>
-              <button onClick={() => setRunId((n) => n + 1)} disabled={running}>
-                {running ? "Running…" : "Re-run checks"}
+              <button className="primary" onClick={() => setRunId((n) => n + 1)} disabled={running}>
+                {running ? "Running…" : runId === 0 ? "Run checks" : "Re-run checks"}
               </button>
             </div>
+            {runId === 0 && (
+              <p className="muted small" style={{ margin: "0 0 0.8rem" }}>
+                Runs live against the real backend and Celo mainnet — including making the Self gate reject an
+                unverified caller (<code>401</code>). Nothing runs until you click, so simply viewing this page never
+                touches the backend.
+              </p>
+            )}
             <div className="judge-list">
               {checks.map((c) => (
                 <div className={`jrow ${c.state}`} key={c.key}>
