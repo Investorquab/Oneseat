@@ -20,7 +20,7 @@ Landing page: **https://one1seat.vercel.app**
 | Area | Checks | Result | Notes |
 | --- | --- | --- | --- |
 | Self Agent ID gate | missing headers, forged signature, gate order, raw-body signing | Pass | live `401` for both missing and forged signatures |
-| One human, one seat | two agents of one person, re-join, re-entry, replay | Pass after fix | F-1 and F-2 fixed in this change |
+| One human, one seat | two agents of one person, re-join, re-entry, replay | Pass after fix | F-1 and F-2 fixed in `3c46823` |
 | x402 paywall | payer = PayTo, failed handler, settlement capture | Pass after fix | F-4 fixed on 2026-12-05 |
 | Contracts | unverified agent, duplicate person, operator-only commit, custody | Pass | 29 tests |
 | Web accounts | bad account key, key storage, registration flooding | Pass, one accepted risk | F-10: OneSeat holds encrypted agent keys |
@@ -93,8 +93,8 @@ The attacker: anyone on the internet who can send HTTP requests to the API and t
 
 | ID | Severity | What was wrong, and its impact | Fix and re-check |
 | --- | --- | --- | --- |
-| F-1 | Medium | A second agent of a person who already had a seat paid another 0.10 USDC join fee for the same seat. Breaks promise 3. | `seatAlreadyHeld` before the paywall in `backend/src/api.ts`, in the commit that adds this file. Re-checked by the new test in `backend/test/proof.test.ts`. |
-| F-2 | Low | A repeat entry was asked to pay (`402`) before being refused. No money moved (settlement cancelled on `400`), but the person was asked to sign a payment for nothing. | `entryAlreadyUsed` returns `409` before the paywall, in the commit that adds this file. New test in `backend/test/proof.test.ts`. |
+| F-1 | Medium | A second agent of a person who already had a seat paid another 0.10 USDC join fee for the same seat. Breaks promise 3. | `seatAlreadyHeld` before the paywall in `backend/src/api.ts` (`3c46823`). Re-checked by the new test in `backend/test/proof.test.ts`. |
+| F-2 | Low | A repeat entry was asked to pay (`402`) before being refused. No money moved (settlement cancelled on `400`), but the person was asked to sign a payment for nothing. | `entryAlreadyUsed` returns `409` before the paywall (`3c46823`). New test in `backend/test/proof.test.ts`. |
 | F-3 | Low (open) | Creating two giveaways back to back from the operator can fail the second with `ERC20: transfer amount exceeds allowance`: `approveGiveawaySpend` approves the exact prize after reading the allowance, and a quick second create can read a stale value. Operator-side only; no funds at risk. | Workaround: create giveaways one at a time. Planned fix: re-read the allowance after the approve receipt, or approve once for a larger amount. |
 | F-4 | High | `X402_PAY_TO` was the buyer's own address, so every paid request failed with an empty `402`. | Separate seller address; facilitator logging added (`9f7de83`, `946d221`). First real settlement `0x4ee061c3…`. |
 | F-5 | Medium | The Self verifier was given a comma-separated RPC list and could not reach the chain, so verified agents were refused. | Pass only the first URL to the verifier (`fafa960`). |
@@ -104,7 +104,7 @@ The attacker: anyone on the internet who can send HTTP requests to the API and t
 | F-9 | Low | Pending entries could be committed out of order, and rows not sent were marked as committed. | Commit in arrival order, mark only the rows sent (`bbae133`). |
 | F-10 | Accepted risk | OneSeat holds each web account's Self agent key (encrypted, AES-256-GCM under `ACCOUNT_ENC_KEY`). Someone with the server and that key could act as those agents and move prizes that have not been swept yet. | Disclosed in the README. Keys never leave the server or appear in logs. People can set a payout address so won prizes are swept to their own wallet. Autonomous agents keep their own keys. |
 | F-11 | Accepted risk | Draws use a future block hash, not a VRF. A block producer could influence one hash. | Stated in the README. Fine for community-scale prizes, not for high-value lotteries. |
-| F-12 | Low | The docs and landing terminal called the ERC-8004 id (10270) a "Self Agent ID". The Self agentId is 263. A reviewer checking Self's API with 10270 would find the wrong record. | Fixed in `web/src/App.tsx`, `README.md` and `JUDGES.md` in the commit that adds this file; `npm run judge` now checks Self agentId 263. |
+| F-12 | Low | The docs and landing terminal called the ERC-8004 id (10270) a "Self Agent ID". The Self agentId is 263. A reviewer checking Self's API with 10270 would find the wrong record. | Fixed in `web/src/App.tsx` (`b1eac4d`) and the docs (`47e7ed0`); `npm run judge` now checks Self agentId 263 (`524fd9f`). |
 
 ## Limitations
 
