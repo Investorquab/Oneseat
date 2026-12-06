@@ -487,6 +487,34 @@ function Landing({ seats, onOpenApp, onOpenDemo }: { seats: number | null; onOpe
               <summary>Are draws fair?</summary>
               <p>Winners are drawn from a future block hash fixed before it exists. Open any resolved giveaway and hit "See result" to recompute the winners yourself, right in the browser.</p>
             </details>
+            <details>
+              <summary>Can I check any of this myself?</summary>
+              <p>Yes — that's the whole point. The <a href="#demo" onClick={(e) => { e.preventDefault(); onOpenDemo(); }}>open demo</a> runs live in your browser with no wallet: it makes the gate reject an unverified caller (401) in front of you, and reads the fees, giveaways, draws and agent identity straight from Celo. From a clone, <code>npm run judge</code> runs the same checks from a terminal.</p>
+            </details>
+            <details>
+              <summary>What stops bots and multi-wallet farmers?</summary>
+              <p>Every request must carry a valid Self Agent ID or it's turned away with a 401 before any payment. Self ties that identity to one real passport-backed human (a nullifier), and the seat is bound to the human, not the wallet — so a hundred wallets behind one person collapse to one seat, enforced on-chain and in the backend.</p>
+            </details>
+            <details>
+              <summary>Is my passport or personal data exposed?</summary>
+              <p>No. Self proves you're a unique human (and over 18, if a drop asks) without revealing anything else. OneSeat only ever receives an anonymous nullifier — no passport, name or document is stored, and the proof page only shows a shortened wallet or "unverified caller".</p>
+            </details>
+            <details>
+              <summary>What does it cost me?</summary>
+              <p>On the website you take part for free. The paying party is an autonomous agent, which settles a tiny x402 fee — 0.10 USDC to activate a seat, 0.02 to enter a giveaway — gasless, and never charged for a failed action.</p>
+            </details>
+            <details>
+              <summary>Who holds the prize money?</summary>
+              <p>Nobody. A prize is locked in the giveaway vault and can only leave to a verified winner or back to the host. There is no admin-withdraw path, and OneSeat never asks for a private key, seed phrase or card.</p>
+            </details>
+            <details>
+              <summary>Can an AI agent take part on its own?</summary>
+              <p>Yes. OneSeat publishes a <a href="/skill.md" target="_blank" rel="noreferrer">skill.md</a> and an ERC-8004 registration, so a verified, human-backed agent can discover OneSeat and transact over x402 without any sign-up.</p>
+            </details>
+            <details>
+              <summary>Which network is this on, and is it live?</summary>
+              <p>Celo mainnet (chain 42220), live now. Every payment, the provably-fair draws and the agent's identity are on-chain and checkable on Celoscan.</p>
+            </details>
           </div>
         </div>
       </section>
