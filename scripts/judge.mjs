@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * OneSeat judge harness — `npm run judge`
+ * OneSeat judge harness: `npm run judge`
  *
  * Verifies the LIVE OneSeat deployment end to end using ONLY public URLs and a public Celo RPC: no keys,
  * no wallet, no install beyond Node 18+. It proves the Self gate turns an unverified caller away, that the
@@ -24,7 +24,7 @@ const PAYTO = "0x00d1e86040d88397f4eb187c38dc527f6659e486";
 const TRANSFER = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef"; // Transfer(address,address,uint256)
 
 // The ERC-8004 registration is checked by receipt status; the x402 settlements are checked by their actual
-// USDC Transfer log (from the agent, to the PayTo, for the exact amount) — not just "a receipt exists".
+// USDC Transfer log (from the agent, to the PayTo, for the exact amount), not just "a receipt exists".
 const REG_TX = "0xd76dd71f2dda6bb9f640c39957680ec35b482fb2aa18f5e2fe59e1b3f23e9db3";
 const SETTLEMENTS = [
   { name: "x402 join settled: agent → PayTo, 0.10 USDC", tx: "0x4ee061c38c2398f7c027fc784e76afffc239cab3b8f32f4cd44c1608cf93ca62", amount: 0.1, from: AGENT },
@@ -40,7 +40,7 @@ const SELF_OUTSIDE_AGENTS = [232, 273, 278, 281, 287, 288];
 const results = [];
 function record(name, ok, detail) {
   results.push({ name, ok, detail });
-  console.log(`${ok ? "  PASS" : "  FAIL"}  ${name}${detail ? ` — ${detail}` : ""}`);
+  console.log(`${ok ? "  PASS" : "  FAIL"}  ${name}${detail ? `: ${detail}` : ""}`);
 }
 
 const timeout = () => (typeof AbortSignal.timeout === "function" ? AbortSignal.timeout(12000) : undefined);
@@ -192,7 +192,7 @@ async function main() {
 
   const passed = results.filter((r) => r.ok).length;
   const total = results.length;
-  console.log(`\n${passed === total ? "ALL CHECKS PASSED" : "SOME CHECKS FAILED"} — ${passed}/${total}\n`);
+  console.log(`\n${passed === total ? "ALL CHECKS PASSED" : "SOME CHECKS FAILED"}: ${passed}/${total}\n`);
   process.exit(passed === total ? 0 : 1);
 }
 

@@ -43,7 +43,7 @@ recognised as the same person - it shares the one seat and cannot enter or vote 
 
 ## Live x402 payment (mainnet)
 
-The x402 payer is **already wired** — you do not add any header by hand. `installX402()`
+The x402 payer is **already wired**: you do not add any header by hand. `installX402()`
 ([`src/x402.ts`](src/x402.ts)) wraps global `fetch` with `@x402/fetch` + `@x402/evm`, so when `join`/`enter`
 receive a **402**, the payment is signed with the agent key and the request is retried automatically
 (gasless via the Celo facilitator). You just need the agent wallet funded with a little **USDC**.

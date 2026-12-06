@@ -164,9 +164,9 @@ const SETTLEMENTS = [
 ];
 // The anchor on-chain proofs shown on the /proof page (payments + the ERC-8004 agent registration).
 const ONCHAIN_PROOFS = [
-  { what: "x402 join — activate a seat", amount: "0.10 USDC", tx: "0x4ee061c38c2398f7c027fc784e76afffc239cab3b8f32f4cd44c1608cf93ca62" },
-  { what: "x402 entry — enter a giveaway", amount: "0.02 USDC", tx: "0x03009be39cb824755843e3ecb5140f2c6cd04945a6a68da40a44fe25f402945c" },
-  { what: "x402 join — a second verified human (Self agentId 232)", amount: "0.10 USDC", tx: "0x1c412ef743f4125a668a0b6ba61b8c9a0502af894b769e2824b98a6830e86763" },
+  { what: "x402 join: activate a seat", amount: "0.10 USDC", tx: "0x4ee061c38c2398f7c027fc784e76afffc239cab3b8f32f4cd44c1608cf93ca62" },
+  { what: "x402 entry: enter a giveaway", amount: "0.02 USDC", tx: "0x03009be39cb824755843e3ecb5140f2c6cd04945a6a68da40a44fe25f402945c" },
+  { what: "x402 join: a second verified human (Self agentId 232)", amount: "0.10 USDC", tx: "0x1c412ef743f4125a668a0b6ba61b8c9a0502af894b769e2824b98a6830e86763" },
   { what: "ERC-8004 agent registered", amount: "ERC-8004 agentId 10270", tx: "0xd76dd71f2dda6bb9f640c39957680ec35b482fb2aa18f5e2fe59e1b3f23e9db3" },
 ];
 const celoscan = (tx: string) => `https://celoscan.io/tx/${tx}`;
@@ -444,7 +444,7 @@ function Landing({ seats, onOpenApp, onOpenDemo }: { seats: number | null; onOpe
             </div>
             <div className="proof-cta">
               <span>Don't take our word for it.</span>
-              <button className="btn primary sm" onClick={onOpenDemo}>Open the live demo — no wallet →</button>
+              <button className="btn primary sm" onClick={onOpenDemo}>Open the live demo (no wallet) →</button>
             </div>
           </div>
         </div>
@@ -490,19 +490,19 @@ function Landing({ seats, onOpenApp, onOpenDemo }: { seats: number | null; onOpe
             </details>
             <details>
               <summary>Can I check any of this myself?</summary>
-              <p>Yes — that's the whole point. The <a href="#demo" onClick={(e) => { e.preventDefault(); onOpenDemo(); }}>open demo</a> runs live in your browser with no wallet: it makes the gate reject an unverified caller (401) in front of you, and reads the fees, giveaways, draws and agent identity straight from Celo. From a clone, <code>npm run judge</code> runs the same checks from a terminal.</p>
+              <p>Yes, that's the whole point. The <a href="#demo" onClick={(e) => { e.preventDefault(); onOpenDemo(); }}>open demo</a> runs live in your browser with no wallet: it makes the gate reject an unverified caller (401) in front of you, and reads the fees, giveaways, draws and agent identity straight from Celo. From a clone, <code>npm run judge</code> runs the same checks from a terminal.</p>
             </details>
             <details>
               <summary>What stops bots and multi-wallet farmers?</summary>
-              <p>Every request must carry a valid Self Agent ID or it's turned away with a 401 before any payment. Self ties that identity to one real passport-backed human (a nullifier), and the seat is bound to the human, not the wallet — so a hundred wallets behind one person collapse to one seat, enforced on-chain and in the backend.</p>
+              <p>Every request must carry a valid Self Agent ID or it's turned away with a 401 before any payment. Self ties that identity to one real passport-backed human (a nullifier), and the seat is bound to the human, not the wallet, so a hundred wallets behind one person collapse to one seat, enforced on-chain and in the backend.</p>
             </details>
             <details>
               <summary>Is my passport or personal data exposed?</summary>
-              <p>No. Self proves you're a unique human (and over 18, if a drop asks) without revealing anything else. OneSeat only ever receives an anonymous nullifier — no passport, name or document is stored, and the proof page only shows a shortened wallet or "unverified caller".</p>
+              <p>No. Self proves you're a unique human (and over 18, if a drop asks) without revealing anything else. OneSeat only ever receives an anonymous nullifier: no passport, name or document is stored, and the proof page only shows a shortened wallet or "unverified caller".</p>
             </details>
             <details>
               <summary>What does it cost me?</summary>
-              <p>On the website you take part for free. The paying party is an autonomous agent, which settles a tiny x402 fee — 0.10 USDC to activate a seat, 0.02 to enter a giveaway — gasless, and never charged for a failed action.</p>
+              <p>On the website you take part for free. The paying party is an autonomous agent, which settles a tiny x402 fee (0.10 USDC to activate a seat, 0.02 to enter a giveaway), gasless, and never charged for a failed action.</p>
             </details>
             <details>
               <summary>Who holds the prize money?</summary>
@@ -553,21 +553,21 @@ function Landing({ seats, onOpenApp, onOpenDemo }: { seats: number | null; onOpe
 /** A scripted terminal transcript of the agent CLI flow: turned away (401) → pay (402) → served (200). */
 function Terminal() {
   const lines: { k: "cmd" | "bad" | "pay" | "ok" | "note"; t: string; c?: string }[] = [
-    { k: "cmd", t: "pnpm agent join", c: "# unregistered key — no Self Agent ID" },
-    { k: "bad", t: "401 Unauthorized — turned away at the door, before any payment" },
+    { k: "cmd", t: "pnpm agent join", c: "# unregistered key, no Self Agent ID" },
+    { k: "bad", t: "401 Unauthorized: turned away at the door, before any payment" },
     { k: "cmd", t: "pnpm agent register", c: "# one passport scan in the Self app" },
     { k: "note", t: "Self Agent ID verified ✓ · Self agentId 263 · passport" },
     { k: "cmd", t: "pnpm agent join", c: "# verified, not yet paid" },
-    { k: "pay", t: "402 Payment Required — 0.10 USDC over x402, gasless for the agent" },
-    { k: "ok", t: "200 OK — seat activated · tx 0x4ee061c3…cf93ca62" },
+    { k: "pay", t: "402 Payment Required: 0.10 USDC over x402, gasless for the agent" },
+    { k: "ok", t: "200 OK: seat activated · tx 0x4ee061c3…cf93ca62" },
     { k: "cmd", t: "pnpm agent join", c: "# a second agent under the same passport" },
-    { k: "ok", t: "200 OK — the same seat, not charged again · one human, one seat" },
+    { k: "ok", t: "200 OK: the same seat, not charged again · one human, one seat" },
   ];
   return (
     <div className="term" role="img" aria-label="Agent CLI transcript: 401 turned away, 402 payment required, 200 served, and a second agent sharing the one seat">
       <div className="term-bar">
         <span className="td r" /><span className="td y" /><span className="td g" />
-        <span className="term-title">agent — join a seat</span>
+        <span className="term-title">agent: join a seat</span>
       </div>
       <pre className="term-body">
         {lines.map((l, i) =>
@@ -632,7 +632,7 @@ interface OnChainState {
 }
 
 /**
- * Proof read LIVE from Celo in the judge's own browser — independent of OneSeat's backend. These numbers
+ * Proof read LIVE from Celo in the judge's own browser, independent of OneSeat's backend. These numbers
  * come straight from the token and giveaway contracts and the ERC-8004 registry, so a judge does not have
  * to trust our database: they can read the same contracts themselves.
  */
@@ -652,7 +652,7 @@ function OnChainProof() {
           const bal = (await pc.readContract({ address: cfg.usdc.address as Address, abi: erc20Abi, functionName: "balanceOf", args: [PAYTO as Address] })) as bigint;
           next.fees = formatUnits(bal, cfg.usdc.decimals);
         } catch { /* ignore */ }
-        // Giveaway contract: created, entrants, resolved — plus a recompute of the latest resolved draw.
+        // Giveaway contract: created, entrants, resolved, plus a recompute of the latest resolved draw.
         if (cfg.giveaway) {
           try {
             const nextId = (await pc.readContract({ address: cfg.giveaway as Address, abi: giveawayAbi, functionName: "nextId" })) as bigint;
@@ -694,17 +694,17 @@ function OnChainProof() {
   return (
     <div className="oc-grid">
       <div className="oc-card">
-        <div className="oc-n">{s.fees ?? "—"} <span className="oc-u">USDC</span></div>
+        <div className="oc-n">{s.fees ?? "-"} <span className="oc-u">USDC</span></div>
         <div className="oc-l">x402 fees received at PayTo</div>
         <a className="oc-link" href={s.usdcAddr ? celoscanToken(s.usdcAddr, PAYTO) : celoscanAddr(PAYTO)} target="_blank" rel="noreferrer">transfers to PayTo ↗</a>
       </div>
       <div className="oc-card">
-        <div className="oc-n">{s.giveaways ?? "—"}</div>
+        <div className="oc-n">{s.giveaways ?? "-"}</div>
         <div className="oc-l">giveaways funded on-chain{s.entrants != null ? ` · ${s.entrants} entrants` : ""}</div>
         {s.giveawayAddr && <a className="oc-link" href={celoscanAddr(s.giveawayAddr)} target="_blank" rel="noreferrer">contract on Celoscan ↗</a>}
       </div>
       <div className="oc-card">
-        <div className="oc-n">{s.resolvedCount ?? "—"}</div>
+        <div className="oc-n">{s.resolvedCount ?? "-"}</div>
         <div className="oc-l">
           provably-fair draws
           {s.draw ? (s.draw.match ? ` · #${s.draw.id} recomputed ✓ matches chain` : ` · #${s.draw.id} mismatch`) : " · recomputed from the block hash"}
@@ -733,7 +733,7 @@ const JUDGE_INIT: JudgeCheck[] = [
 ];
 
 /**
- * The open demo — everything a judge needs in one place. It runs a live, no-wallet verification straight
+ * The open demo: everything a judge needs in one place. It runs a live, no-wallet verification straight
  * from the browser (reaches the real backend, makes the Self gate reject an unverified caller with 401,
  * confirms the on-chain settlements) and shows the full proof: live counters, the on-chain anchors, and the
  * recent accept/reject decision feed. No keys, no wallet, no trust required.
@@ -781,7 +781,7 @@ function Demo({ onHome, onOpenApp }: { onHome: () => void; onOpenApp: () => void
       await attempt("gate", async () => {
         const r = await fetch(`${API_BASE}/api/join`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
         if (r.status !== 401) throw new Error(`expected 401, got ${r.status}`);
-        return "401 — turned away before any payment";
+        return "401: turned away before any payment";
       });
       await attempt("meter", async () => {
         if (!cfg?.joinPrice || !cfg?.entryPrice) throw new Error("prices not set");
@@ -861,7 +861,7 @@ function Demo({ onHome, onOpenApp }: { onHome: () => void; onOpenApp: () => void
         </div>
       </header>
 
-      {/* 1 — Live, no-wallet verification */}
+      {/* 1. Live, no-wallet verification */}
       <section className="block">
         <div className="wrap">
           <div className="sec-head">
@@ -869,7 +869,7 @@ function Demo({ onHome, onOpenApp }: { onHome: () => void; onOpenApp: () => void
             <h2>Verify OneSeat yourself.</h2>
             <p>
               Everything a judge needs, in one place. This runs live against the real backend and Celo mainnet,
-              right now, in your browser — <strong>no wallet, no keys, no trust required</strong>. It even makes
+              right now, in your browser, with <strong>no wallet, no keys, no trust required</strong>. It even makes
               the Self gate reject an unverified caller (<code>401</code>) in front of you.
             </p>
           </div>
@@ -880,7 +880,7 @@ function Demo({ onHome, onOpenApp }: { onHome: () => void; onOpenApp: () => void
                 {running
                   ? "Running…"
                   : runId === 0
-                  ? "Not run yet — click Run checks"
+                  ? "Not run yet. Click Run checks"
                   : `${passed}/${checks.length} passed${failed ? ` · ${failed} failed` : ""}`}
               </span>
               <button className="primary" onClick={() => setRunId((n) => n + 1)} disabled={running}>
@@ -889,7 +889,7 @@ function Demo({ onHome, onOpenApp }: { onHome: () => void; onOpenApp: () => void
             </div>
             {runId === 0 && (
               <p className="muted small" style={{ margin: "0 0 0.8rem" }}>
-                Runs live against the real backend and Celo mainnet — including making the Self gate reject an
+                Runs live against the real backend and Celo mainnet, including making the Self gate reject an
                 unverified caller (<code>401</code>). Nothing runs until you click, so simply viewing this page never
                 touches the backend.
               </p>
@@ -913,14 +913,14 @@ function Demo({ onHome, onOpenApp }: { onHome: () => void; onOpenApp: () => void
         </div>
       </section>
 
-      {/* 2 — Verified on-chain, independent of OneSeat */}
+      {/* 2. Verified on-chain, independent of OneSeat */}
       <section className="block alt">
         <div className="wrap">
           <div className="sec-head">
             <span className="sec-kicker">Verified on-chain</span>
             <h2>Proof you don't have to trust us for.</h2>
             <p>
-              These numbers are read live from Celo in your own browser — straight from the token and giveaway
+              These numbers are read live from Celo in your own browser, straight from the token and giveaway
               contracts and the ERC-8004 registry. You can read the same contracts yourself; none of it depends on
               our backend.
             </p>
@@ -929,7 +929,7 @@ function Demo({ onHome, onOpenApp }: { onHome: () => void; onOpenApp: () => void
         </div>
       </section>
 
-      {/* 3 — OneSeat's own decision log (self-reported) */}
+      {/* 3. OneSeat's own decision log (self-reported) */}
       <section className="block">
         <div className="wrap">
           <div className="sec-head">
@@ -944,20 +944,20 @@ function Demo({ onHome, onOpenApp }: { onHome: () => void; onOpenApp: () => void
           <div className="counts">
             {counters.map((c) => (
               <div className={`count-card${c.cls ? " " + c.cls : ""}`} key={c.label}>
-                <div className="count-n">{c.n ?? "—"}</div>
+                <div className="count-n">{c.n ?? "-"}</div>
                 <div className="count-l">{c.label}</div>
               </div>
             ))}
           </div>
           <p className="muted small" style={{ marginTop: "1rem" }}>
             Served and metered stay at 0 until the paid flow is run with a verified Self identity. During testing these
-            figures include the team's own verified agent and sub-wallets — labelled as test activity in{" "}
+            figures include the team's own verified agent and sub-wallets, which are labelled as test activity in{" "}
             <a href={`${REPO}/blob/main/CLAIMS.md`} target="_blank" rel="noreferrer" style={{ color: "var(--accent-deep)", fontWeight: 600 }}>CLAIMS.md</a>, not counted as outside usage.
           </p>
         </div>
       </section>
 
-      {/* 4 — On-chain anchors */}
+      {/* 4. On-chain anchors */}
       <section className="block alt">
         <div className="wrap">
           <div className="proof">
@@ -977,7 +977,7 @@ function Demo({ onHome, onOpenApp }: { onHome: () => void; onOpenApp: () => void
         </div>
       </section>
 
-      {/* 5 — Live decision feed */}
+      {/* 5. Live decision feed */}
       <section className="block">
         <div className="wrap">
           <div className="sec-head">
@@ -1241,7 +1241,7 @@ function Fairness({ id }: { id: number }) {
       )}
       <p className="small muted" style={{ marginTop: "0.6rem" }}>
         Each entry is a verified, human-backed request metered over x402. Unverified callers are turned away before
-        any fee — one seat per person, enforced on-chain and in the backend.
+        any fee. One seat per person, enforced on-chain and in the backend.
       </p>
     </div>
   );
