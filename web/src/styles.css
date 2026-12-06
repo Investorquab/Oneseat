@@ -427,18 +427,41 @@ button:disabled { opacity: 0.45; cursor: not-allowed; transform: none; }
   .counts { grid-template-columns: repeat(2, 1fr); }
 }
 @media (max-width: 560px) {
-  .appbar nav button { padding: 0.4rem 0.6rem; font-size: 0.84rem; }
+  /* Headers wrap to a second row instead of overflowing on narrow phones. */
+  .lhead .wrap, .appbar .wrap { flex-wrap: wrap; height: auto; min-height: 3.5rem; padding-top: 0.5rem; padding-bottom: 0.5rem; row-gap: 0.45rem; }
+  .lhead nav { gap: 0.2rem; }
+  .lhead nav a { padding: 0.4rem 0.55rem; font-size: 0.86rem; }
+  .appbar .right { gap: 0.4rem; }
+  .appbar nav { width: 100%; order: 3; }
+  .appbar nav button { padding: 0.4rem 0.7rem; font-size: 0.84rem; }
+  /* Hero CTAs become full-width, comfortable tap targets. */
+  .cta-row { gap: 0.55rem; }
+  .cta-row .btn { flex: 1 1 100%; justify-content: center; }
+  .trust { gap: 0.6rem 1rem; }
   .bar-row { grid-template-columns: 6.5rem 1fr 1.8rem; }
   .bar-row:has(.vote) { grid-template-columns: 1fr auto; row-gap: 0.3rem; }
   .bar-row:has(.vote) .bar { grid-column: 1 / -1; }
   .row-card { flex-direction: column; align-items: flex-start; }
-  .row-actions { flex-direction: row; align-self: stretch; justify-content: space-between; align-items: center; }
+  .row-actions { flex-direction: row; align-self: stretch; justify-content: flex-start; align-items: center; flex-wrap: wrap; gap: 0.45rem; }
   .gc-top { flex-direction: column; align-items: stretch; }
   .gc-top .row-actions { flex-direction: row; justify-content: space-between; align-items: center; }
   .field-row { grid-template-columns: 1fr; }
-  .counts { grid-template-columns: 1fr 1fr; }
-  .dec-row { grid-template-columns: auto 1fr auto; row-gap: 0.3rem; }
+  .counts { grid-template-columns: 1fr; }
+  .dec-row { grid-template-columns: auto 1fr auto; row-gap: 0.25rem; column-gap: 0.6rem; padding: 0.55rem 0.7rem; }
   .dec-row .dec-ch { display: none; }
+  .dec-row .dec-sub { grid-column: 2 / -1; }
+  .term-body { font-size: 0.78rem; padding: 0.8rem 0.9rem; line-height: 1.7; }
+  .judge-top { gap: 0.5rem; }
+  .proof-cta { gap: 0.6rem; }
+  .proof-cta .btn { width: 100%; justify-content: center; }
+  section.block { padding: 2.1rem 0; }
+}
+@media (max-width: 400px) {
+  .brand { font-size: 1.04rem; }
+  .net { display: none; } /* free up appbar space on the smallest screens */
+  .lhead nav a { padding: 0.34rem 0.45rem; font-size: 0.82rem; }
+  .pass { padding: 1.2rem 1.1rem 1.1rem; }
+  .pass .seat { font-size: 2.1rem; }
 }
 
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }
