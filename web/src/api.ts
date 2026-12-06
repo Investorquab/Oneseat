@@ -1,4 +1,6 @@
 const BASE = (import.meta.env.VITE_API_BASE as string | undefined)?.replace(/\/$/, "") || "";
+/** The OneSeat API base URL (empty = same origin). Exported so the judge console can probe raw responses. */
+export const API_BASE = BASE;
 
 async function get<T>(path: string): Promise<T> {
   const res = await fetch(`${BASE}${path}`);
@@ -54,9 +56,49 @@ export interface PollView {
   options?: string[];
 }
 
+export type Outcome = "served" | "turned_away" | "payment_required" | "refused";
+
+export interface ProofDecision {
+  action: string;
+  itemId: number | null;
+  outcome: Outcome;
+  status: number;
+  channel: "agent" | "web";
+  subject: string;
+  tx: string | null;
+  reason: string | null;
+  at: number;
+}
+
+export interface ProofData {
+  network: string;
+  totals: {
+    humansServed: number;
+    seats: number;
+    served: number;
+    turnedAway: number;
+    paymentRequired: number;
+    refused: number;
+    total: number;
+  };
+  recent: ProofDecision[];
+}
+
+export interface GiveawayProof {
+  id: number;
+  title: string;
+  state: number;
+  entrantCount: number;
+  resolved: { seed: string; winners: string[]; perWinner: string; tx: string | null } | null;
+  tally: { served: number; turnedAway: number; paymentRequired: number; refused: number };
+  recent: ProofDecision[];
+}
+
 export const api = {
   config: () => get<ApiConfig>("/api/config"),
   stats: () => get<{ seats: number; accounts?: number; network: string }>("/api/stats"),
+  proof: () => get<ProofData>("/api/proof"),
+  giveawayProof: (id: number) => get<GiveawayProof>(`/api/giveaways/${id}/proof`),
   giveaway: (id: number) => get<GiveawayView>(`/api/giveaways/${id}`),
   poll: (id: number) => get<PollView>(`/api/polls/${id}`),
 
