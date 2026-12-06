@@ -32,9 +32,9 @@ export function App() {
   const [seats, setSeats] = useState<number | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const account = useAccount();
-  const [view, setView] = useState<"landing" | "app" | "proof" | "judge">(() => {
-    if (/^#proof/.test(window.location.hash)) return "proof";
-    if (/^#judge/.test(window.location.hash)) return "judge";
+  const [view, setView] = useState<"landing" | "app" | "demo">(() => {
+    // #demo is the open demo (judge + proof, merged); #proof/#judge are kept as aliases so old links work.
+    if (/^#(demo|proof|judge)/.test(window.location.hash)) return "demo";
     return /^#(app|giveaways|polls|verify|host|account)/.test(window.location.hash) ||
       new URLSearchParams(window.location.search).has("g")
       ? "app"
@@ -59,21 +59,15 @@ export function App() {
     window.history.replaceState(null, "", window.location.pathname);
     window.scrollTo(0, 0);
   };
-  const openProof = () => {
-    setView("proof");
-    window.history.replaceState(null, "", "#proof");
-    window.scrollTo(0, 0);
-  };
-  const openJudge = () => {
-    setView("judge");
-    window.history.replaceState(null, "", "#judge");
+  const openDemo = () => {
+    setView("demo");
+    window.history.replaceState(null, "", "#demo");
     window.scrollTo(0, 0);
   };
 
-  if (view === "landing") return <Landing seats={seats} onOpenApp={openApp} onOpenProof={openProof} onOpenJudge={openJudge} />;
-  if (view === "proof") return <Proof onHome={goHome} onOpenApp={openApp} onOpenJudge={openJudge} />;
-  if (view === "judge") return <Judge onHome={goHome} onOpenApp={openApp} onOpenProof={openProof} />;
-  return <AppShell config={config} account={account} err={err} onHome={goHome} onOpenProof={openProof} />;
+  if (view === "landing") return <Landing seats={seats} onOpenApp={openApp} onOpenDemo={openDemo} />;
+  if (view === "demo") return <Demo onHome={goHome} onOpenApp={openApp} />;
+  return <AppShell config={config} account={account} err={err} onHome={goHome} onOpenDemo={openDemo} />;
 }
 
 function AppShell({
@@ -81,13 +75,13 @@ function AppShell({
   account,
   err,
   onHome,
-  onOpenProof,
+  onOpenDemo,
 }: {
   config: ApiConfig | null;
   account: AccountState;
   err: string | null;
   onHome: () => void;
-  onOpenProof: () => void;
+  onOpenDemo: () => void;
 }) {
   const appTabFromHash = (): Tab | null => {
     const m = window.location.hash.match(/^#app\/([a-z]+)/);
@@ -156,8 +150,8 @@ function AppShell({
 
       <footer className="app-foot">
         One verified human, one seat · Self Agent ID · x402 on Celo ·{" "}
-        <a href="#proof" onClick={(e) => { e.preventDefault(); onOpenProof(); }} style={{ color: "var(--accent-deep)", fontWeight: 600 }}>
-          Proof
+        <a href="#demo" onClick={(e) => { e.preventDefault(); onOpenDemo(); }} style={{ color: "var(--accent-deep)", fontWeight: 600 }}>
+          Open demo
         </a>
       </footer>
     </div>
@@ -327,7 +321,7 @@ function LinkingDiagram() {
   );
 }
 
-function Landing({ seats, onOpenApp, onOpenProof, onOpenJudge }: { seats: number | null; onOpenApp: () => void; onOpenProof: () => void; onOpenJudge: () => void }) {
+function Landing({ seats, onOpenApp, onOpenDemo }: { seats: number | null; onOpenApp: () => void; onOpenDemo: () => void }) {
   return (
     <div className="landing">
       <header className="lhead">
@@ -336,8 +330,7 @@ function Landing({ seats, onOpenApp, onOpenProof, onOpenJudge }: { seats: number
             <span className="logo">1</span> OneSeat
           </div>
           <nav>
-            <a href="#judge" onClick={(e) => { e.preventDefault(); onOpenJudge(); }}>Verify</a>
-            <a href="#proof" onClick={(e) => { e.preventDefault(); onOpenProof(); }}>Proof</a>
+            <a href="#demo" onClick={(e) => { e.preventDefault(); onOpenDemo(); }}>Open demo</a>
             <a href={REPO} target="_blank" rel="noreferrer">Docs</a>
             <button className="btn primary sm" onClick={onOpenApp}>Open app</button>
           </nav>
@@ -356,6 +349,7 @@ function Landing({ seats, onOpenApp, onOpenProof, onOpenJudge }: { seats: number
             </p>
             <div className="cta-row">
               <button className="btn primary" onClick={onOpenApp}>Open the app →</button>
+              <button className="btn ghost" onClick={onOpenDemo}>Open demo</button>
               <button className="btn ghost" onClick={onOpenApp}>Verify with Self</button>
             </div>
             <div className="trust">
@@ -432,8 +426,8 @@ function Landing({ seats, onOpenApp, onOpenProof, onOpenJudge }: { seats: number
           <div className="proof">
             <div className="proof-head">
               <p className="label">Live on-chain settlements</p>
-              <a className="proof-more" href="#proof" onClick={(e) => { e.preventDefault(); onOpenProof(); }}>
-                See the full proof →
+              <a className="proof-more" href="#demo" onClick={(e) => { e.preventDefault(); onOpenDemo(); }}>
+                See the full proof in the demo →
               </a>
             </div>
             <div className="proof-rows">
@@ -449,7 +443,7 @@ function Landing({ seats, onOpenApp, onOpenProof, onOpenJudge }: { seats: number
             </div>
             <div className="proof-cta">
               <span>Don't take our word for it.</span>
-              <button className="btn primary sm" onClick={onOpenJudge}>Run the live judge demo — no wallet →</button>
+              <button className="btn primary sm" onClick={onOpenDemo}>Open the live demo — no wallet →</button>
             </div>
           </div>
         </div>
@@ -516,7 +510,7 @@ function Landing({ seats, onOpenApp, onOpenProof, onOpenJudge }: { seats: number
             <p className="credit">One verified human, one seat · Self Agent ID · x402 on Celo</p>
           </div>
           <div className="links">
-            <a href="#proof" onClick={(e) => { e.preventDefault(); onOpenProof(); }}>Proof</a>
+            <a href="#demo" onClick={(e) => { e.preventDefault(); onOpenDemo(); }}>Open demo</a>
             <a href={REPO} target="_blank" rel="noreferrer">GitHub</a>
             <a href="#app" onClick={(e) => { e.preventDefault(); onOpenApp(); }}>Open app</a>
             <a href="https://celoscan.io/" target="_blank" rel="noreferrer">Celoscan</a>
@@ -587,124 +581,6 @@ function DecisionRow({ d }: { d: ProofDecision }) {
 }
 
 /** The public proof page: live counters, the on-chain anchors, and the recent accept/reject feed. */
-function Proof({ onHome, onOpenApp, onOpenJudge }: { onHome: () => void; onOpenApp: () => void; onOpenJudge: () => void }) {
-  const [data, setData] = useState<ProofData | null>(null);
-  const [err, setErr] = useState<string | null>(null);
-  useEffect(() => {
-    const load = () => api.proof().then(setData).catch(() => setErr("Backend not reachable."));
-    load();
-    const t = setInterval(load, 15000); // refresh the live feed
-    return () => clearInterval(t);
-  }, []);
-
-  const t = data?.totals;
-  const counters: { n: number | undefined; label: string; cls?: string }[] = [
-    { n: t?.humansServed, label: "verified humans served", cls: "ok" },
-    { n: t?.turnedAway, label: "turned away (no Self ID)", cls: "bad" },
-    { n: t?.paymentRequired, label: "x402 payments metered" },
-    { n: t?.refused, label: "refused by a rule" },
-  ];
-
-  return (
-    <div className="landing">
-      <header className="lhead">
-        <div className="wrap">
-          <div className="brand" onClick={onHome}>
-            <span className="logo">1</span> OneSeat
-          </div>
-          <nav>
-            <a href="#" onClick={(e) => { e.preventDefault(); onHome(); }}>Home</a>
-            <a href="#judge" onClick={(e) => { e.preventDefault(); onOpenJudge(); }}>Verify</a>
-            <button className="btn primary sm" onClick={onOpenApp}>Open app</button>
-          </nav>
-        </div>
-      </header>
-
-      <section className="block">
-        <div className="wrap">
-          <div className="sec-head">
-            <span className="sec-kicker">Proof</span>
-            <h2>Every decision, in the open.</h2>
-            <p>
-              OneSeat records how it answered every join, entry and vote: a verified human is <strong>served</strong>,
-              an unverified caller is <strong>turned away</strong> before any payment, and the rest are metered over
-              x402. The counts and feed below come straight from the live backend.
-            </p>
-          </div>
-          {err && <p className="muted">{err}</p>}
-          <div className="counts">
-            {counters.map((c) => (
-              <div className={`count-card${c.cls ? " " + c.cls : ""}`} key={c.label}>
-                <div className="count-n">{c.n ?? "—"}</div>
-                <div className="count-l">{c.label}</div>
-              </div>
-            ))}
-          </div>
-          <p className="muted small" style={{ marginTop: "1rem" }}>
-            During testing these figures include the team's own verified agent — team wallets are labelled as test
-            activity in <a href={`${REPO}/blob/main/CLAIMS.md`} target="_blank" rel="noreferrer" style={{ color: "var(--accent-deep)", fontWeight: 600 }}>CLAIMS.md</a>, not counted as outside usage.
-          </p>
-        </div>
-      </section>
-
-      <section className="block alt">
-        <div className="wrap">
-          <div className="proof">
-            <p className="label">Anchor proofs on Celo mainnet</p>
-            <div className="proof-rows">
-              {ONCHAIN_PROOFS.map((s) => (
-                <div className="proof-row" key={s.tx}>
-                  <span className="what"><span className="dot" /> {s.what}</span>
-                  <span className="amt">{s.amount}</span>
-                  <a className="tx" href={celoscan(s.tx)} target="_blank" rel="noreferrer">
-                    {s.tx.slice(0, 10)}…{s.tx.slice(-8)} ↗
-                  </a>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <section className="block">
-        <div className="wrap">
-          <div className="sec-head">
-            <span className="sec-kicker">Live decision feed</span>
-            <h2>Served, turned away, metered.</h2>
-          </div>
-          {!data ? (
-            <p className="muted">Loading the decision feed…</p>
-          ) : data.recent.length === 0 ? (
-            <p className="muted">
-              No gate decisions recorded yet. Run the agent flow (or enter a giveaway) and they appear here, newest first.
-            </p>
-          ) : (
-            <div className="dec-feed">
-              {data.recent.map((d, i) => (
-                <DecisionRow d={d} key={i} />
-              ))}
-            </div>
-          )}
-        </div>
-      </section>
-
-      <footer className="lfoot">
-        <div className="wrap">
-          <div>
-            <div className="brand"><span className="logo">1</span> OneSeat</div>
-            <p className="credit">One verified human, one seat · Self Agent ID · x402 on Celo</p>
-          </div>
-          <div className="links">
-            <a href="#" onClick={(e) => { e.preventDefault(); onHome(); }}>Home</a>
-            <a href={REPO} target="_blank" rel="noreferrer">GitHub</a>
-            <a href="https://celoscan.io/" target="_blank" rel="noreferrer">Celoscan</a>
-          </div>
-        </div>
-      </footer>
-    </div>
-  );
-}
-
 type CheckState = "pending" | "pass" | "fail";
 interface JudgeCheck { key: string; label: string; state: CheckState; detail?: string }
 const JUDGE_INIT: JudgeCheck[] = [
@@ -719,15 +595,18 @@ const JUDGE_INIT: JudgeCheck[] = [
 ];
 
 /**
- * The open judge console: runs a live, no-wallet verification of OneSeat straight from the browser. It
- * reaches the real backend, makes the Self gate reject an unverified caller in front of you (401), reads
- * the live proof record, and confirms the on-chain x402 settlements. No keys, no wallet, no trust required.
+ * The open demo — everything a judge needs in one place. It runs a live, no-wallet verification straight
+ * from the browser (reaches the real backend, makes the Self gate reject an unverified caller with 401,
+ * confirms the on-chain settlements) and shows the full proof: live counters, the on-chain anchors, and the
+ * recent accept/reject decision feed. No keys, no wallet, no trust required.
  */
-function Judge({ onHome, onOpenApp, onOpenProof }: { onHome: () => void; onOpenApp: () => void; onOpenProof: () => void }) {
+function Demo({ onHome, onOpenApp }: { onHome: () => void; onOpenApp: () => void }) {
   const [checks, setChecks] = useState<JudgeCheck[]>(JUDGE_INIT);
   const [runId, setRunId] = useState(0);
   const [running, setRunning] = useState(false);
+  const [proof, setProof] = useState<ProofData | null>(null);
 
+  // Live checks (re-run on demand).
   useEffect(() => {
     let alive = true;
     const set = (key: string, state: CheckState, detail?: string) =>
@@ -803,9 +682,29 @@ function Judge({ onHome, onOpenApp, onOpenProof }: { onHome: () => void; onOpenA
     };
   }, [runId]);
 
+  // Live proof counters + decision feed (polled).
+  useEffect(() => {
+    let alive = true;
+    const load = () => api.proof().then((d) => alive && setProof(d)).catch(() => undefined);
+    load();
+    const t = setInterval(load, 15000);
+    return () => {
+      alive = false;
+      clearInterval(t);
+    };
+  }, [runId]);
+
   const passed = checks.filter((c) => c.state === "pass").length;
   const failed = checks.filter((c) => c.state === "fail").length;
   const mark = (s: CheckState) => (s === "pass" ? "✓" : s === "fail" ? "✗" : "…");
+
+  const tot = proof?.totals;
+  const counters: { n: number | undefined; label: string; cls?: string }[] = [
+    { n: tot?.humansServed, label: "verified humans served", cls: "ok" },
+    { n: tot?.turnedAway, label: "turned away (no Self ID)", cls: "bad" },
+    { n: tot?.paymentRequired, label: "x402 payments metered" },
+    { n: tot?.refused, label: "refused by a rule" },
+  ];
 
   return (
     <div className="landing">
@@ -816,21 +715,22 @@ function Judge({ onHome, onOpenApp, onOpenProof }: { onHome: () => void; onOpenA
           </div>
           <nav>
             <a href="#" onClick={(e) => { e.preventDefault(); onHome(); }}>Home</a>
-            <a href="#proof" onClick={(e) => { e.preventDefault(); onOpenProof(); }}>Proof</a>
+            <a href={REPO} target="_blank" rel="noreferrer">Docs</a>
             <button className="btn primary sm" onClick={onOpenApp}>Open app</button>
           </nav>
         </div>
       </header>
 
+      {/* 1 — Live, no-wallet verification */}
       <section className="block">
         <div className="wrap">
           <div className="sec-head">
-            <span className="sec-kicker">Open judge console</span>
+            <span className="sec-kicker">Open demo</span>
             <h2>Verify OneSeat yourself.</h2>
             <p>
-              This runs live against the real backend and Celo mainnet, right now, in your browser —
-              <strong> no wallet, no keys, no trust required</strong>. It even makes the Self gate reject an
-              unverified caller (<code>401</code>) in front of you.
+              Everything a judge needs, in one place. This runs live against the real backend and Celo mainnet,
+              right now, in your browser — <strong>no wallet, no keys, no trust required</strong>. It even makes
+              the Self gate reject an unverified caller (<code>401</code>) in front of you.
             </p>
           </div>
 
@@ -854,7 +754,45 @@ function Judge({ onHome, onOpenApp, onOpenProof }: { onHome: () => void; onOpenA
             </div>
           </div>
 
-          <div className="proof" style={{ marginTop: "1.5rem" }}>
+          <p className="muted small" style={{ marginTop: "1rem" }}>
+            Prefer a terminal? From a fresh clone of the repo, <code>npm run judge</code> runs the same checks
+            against public URLs and a public RPC and prints PASS/FAIL. See{" "}
+            <a href={`${REPO}/blob/main/JUDGES.md`} target="_blank" rel="noreferrer" style={{ color: "var(--accent-deep)", fontWeight: 600 }}>JUDGES.md</a>.
+          </p>
+        </div>
+      </section>
+
+      {/* 2 — Live proof counters */}
+      <section className="block alt">
+        <div className="wrap">
+          <div className="sec-head">
+            <span className="sec-kicker">Proof</span>
+            <h2>Every decision, in the open.</h2>
+            <p>
+              OneSeat records how it answered every join, entry and vote: a verified human is <strong>served</strong>,
+              an unverified caller is <strong>turned away</strong> before any payment, and the rest are metered over
+              x402. These counts come straight from the live backend.
+            </p>
+          </div>
+          <div className="counts">
+            {counters.map((c) => (
+              <div className={`count-card${c.cls ? " " + c.cls : ""}`} key={c.label}>
+                <div className="count-n">{c.n ?? "—"}</div>
+                <div className="count-l">{c.label}</div>
+              </div>
+            ))}
+          </div>
+          <p className="muted small" style={{ marginTop: "1rem" }}>
+            During testing these figures include the team's own verified agent — team wallets are labelled as test
+            activity in <a href={`${REPO}/blob/main/CLAIMS.md`} target="_blank" rel="noreferrer" style={{ color: "var(--accent-deep)", fontWeight: 600 }}>CLAIMS.md</a>, not counted as outside usage.
+          </p>
+        </div>
+      </section>
+
+      {/* 3 — On-chain anchors */}
+      <section className="block">
+        <div className="wrap">
+          <div className="proof">
             <p className="label">The on-chain settlements, click through to Celoscan</p>
             <div className="proof-rows">
               {ONCHAIN_PROOFS.map((s) => (
@@ -868,12 +806,29 @@ function Judge({ onHome, onOpenApp, onOpenProof }: { onHome: () => void; onOpenA
               ))}
             </div>
           </div>
+        </div>
+      </section>
 
-          <p className="muted small" style={{ marginTop: "1rem" }}>
-            Prefer a terminal? From a fresh clone of the repo, <code>npm run judge</code> runs the same checks
-            against public URLs and a public RPC and prints PASS/FAIL. See{" "}
-            <a href={`${REPO}/blob/main/JUDGES.md`} target="_blank" rel="noreferrer" style={{ color: "var(--accent-deep)", fontWeight: 600 }}>JUDGES.md</a>.
-          </p>
+      {/* 4 — Live decision feed */}
+      <section className="block alt">
+        <div className="wrap">
+          <div className="sec-head">
+            <span className="sec-kicker">Live decision feed</span>
+            <h2>Served, turned away, metered.</h2>
+          </div>
+          {!proof ? (
+            <p className="muted">Loading the decision feed…</p>
+          ) : proof.recent.length === 0 ? (
+            <p className="muted">
+              No gate decisions recorded yet. Run the agent flow (or enter a giveaway) and they appear here, newest first.
+            </p>
+          ) : (
+            <div className="dec-feed">
+              {proof.recent.map((d, i) => (
+                <DecisionRow d={d} key={i} />
+              ))}
+            </div>
+          )}
         </div>
       </section>
 
@@ -885,8 +840,8 @@ function Judge({ onHome, onOpenApp, onOpenProof }: { onHome: () => void; onOpenA
           </div>
           <div className="links">
             <a href="#" onClick={(e) => { e.preventDefault(); onHome(); }}>Home</a>
-            <a href="#proof" onClick={(e) => { e.preventDefault(); onOpenProof(); }}>Proof</a>
             <a href={REPO} target="_blank" rel="noreferrer">GitHub</a>
+            <a href="https://celoscan.io/" target="_blank" rel="noreferrer">Celoscan</a>
           </div>
         </div>
       </footer>
