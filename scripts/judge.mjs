@@ -17,11 +17,19 @@ const API_BASE = (process.env.API_BASE || "https://oneseat-api.185-7-81-139.ssli
 const WEB_BASE = (process.env.WEB_BASE || "https://one1seat.vercel.app").replace(/\/$/, "");
 const CELO_RPC = process.env.CELO_RPC || "https://forno.celo.org";
 
-const ANCHORS = {
-  "ERC-8004 agent registered (agentId 10270)": "0xd76dd71f2dda6bb9f640c39957680ec35b482fb2aa18f5e2fe59e1b3f23e9db3",
-  "x402 join settled (0.10 USDC)": "0x4ee061c38c2398f7c027fc784e76afffc239cab3b8f32f4cd44c1608cf93ca62",
-  "x402 entry settled (0.02 USDC)": "0x03009be39cb824755843e3ecb5140f2c6cd04945a6a68da40a44fe25f402945c",
-};
+// Public addresses for independent verification (also in README / CLAIMS.md).
+const USDC = "0xceba9300f2b948710d2653dd7b07f33a8b32118c";
+const AGENT = "0x8270c894048426bde44d902156ae5c0324aa7f4e";
+const PAYTO = "0x00d1e86040d88397f4eb187c38dc527f6659e486";
+const TRANSFER = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef"; // Transfer(address,address,uint256)
+
+// The ERC-8004 registration is checked by receipt status; the x402 settlements are checked by their actual
+// USDC Transfer log (from the agent, to the PayTo, for the exact amount) — not just "a receipt exists".
+const REG_TX = "0xd76dd71f2dda6bb9f640c39957680ec35b482fb2aa18f5e2fe59e1b3f23e9db3";
+const SETTLEMENTS = [
+  { name: "x402 join settled: agent → PayTo, 0.10 USDC", tx: "0x4ee061c38c2398f7c027fc784e76afffc239cab3b8f32f4cd44c1608cf93ca62", amount: 0.1 },
+  { name: "x402 entry settled: agent → PayTo, 0.02 USDC", tx: "0x03009be39cb824755843e3ecb5140f2c6cd04945a6a68da40a44fe25f402945c", amount: 0.02 },
+];
 
 const results = [];
 function record(name, ok, detail) {
@@ -124,12 +132,28 @@ async function main() {
     return "agentId 10270";
   });
 
-  for (const [name, tx] of Object.entries(ANCHORS)) {
-    await check(`On-chain anchor: ${name}`, async () => {
-      const receipt = await rpc("eth_getTransactionReceipt", [tx]);
-      if (!receipt) throw new Error("receipt not found");
-      if (receipt.status !== "0x1") throw new Error(`status ${receipt.status}`);
-      return `tx ${tx.slice(0, 10)}… confirmed`;
+  await check("On-chain: ERC-8004 agent registered (agentId 10270)", async () => {
+    const r = await rpc("eth_getTransactionReceipt", [REG_TX]);
+    if (!r) throw new Error("receipt not found");
+    if (r.status !== "0x1") throw new Error(`status ${r.status}`);
+    return `tx ${REG_TX.slice(0, 10)}… confirmed`;
+  });
+
+  // Verify the x402 settlements by their ACTUAL USDC Transfer log: from the agent, to the PayTo, exact amount.
+  for (const s of SETTLEMENTS) {
+    await check(`On-chain: ${s.name}`, async () => {
+      const r = await rpc("eth_getTransactionReceipt", [s.tx]);
+      if (!r) throw new Error("receipt not found");
+      if (r.status !== "0x1") throw new Error(`status ${r.status}`);
+      const log = (r.logs || []).find((l) => l.address.toLowerCase() === USDC && l.topics[0] === TRANSFER);
+      if (!log) throw new Error("no USDC Transfer in tx");
+      const from = "0x" + log.topics[1].slice(26).toLowerCase();
+      const to = "0x" + log.topics[2].slice(26).toLowerCase();
+      const amount = Number(BigInt(log.data)) / 1e6;
+      if (from !== AGENT) throw new Error(`payer ${from} is not the agent wallet`);
+      if (to !== PAYTO) throw new Error(`recipient ${to} is not the PayTo`);
+      if (Math.abs(amount - s.amount) > 1e-9) throw new Error(`amount ${amount} != ${s.amount}`);
+      return `agent → PayTo, ${amount} USDC verified`;
     });
   }
 
