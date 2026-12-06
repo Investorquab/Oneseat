@@ -37,10 +37,14 @@ export interface AppOptions {
   registration?: RegistrationManager;
   /** Injected in tests; defaults to the live chain. */
   sweepChain?: SweepChain;
+  /** Injected in tests to simulate a verified human; defaults to the live Self Agent ID gate. */
+  requireHuman?: typeof requireHuman;
 }
 
 export function createApp(opts: AppOptions = {}) {
   const app = express();
+  // The Self Agent ID gate (overridable in tests). Live: verifier.auth() → 401 if not human-backed.
+  const gate = opts.requireHuman ?? requireHuman;
   app.use(cors);
   app.use(rawBodyJson()); // parses JSON and preserves the raw body for Self signature checks
 
@@ -170,7 +174,7 @@ export function createApp(opts: AppOptions = {}) {
     });
     next();
   };
-  app.post("/api/join", recordDecision("join"), logJoin, requireHuman(), joinPaymentMiddleware(), (req: Request, res: Response) => {
+  app.post("/api/join", recordDecision("join"), logJoin, gate(), joinPaymentMiddleware(), (req: Request, res: Response) => {
     const agent = acting(req);
     const { seat, alreadyHadSeat } = service.activateSeat(agent, settlementTx(res));
     // The exact x402 flow settles AFTER this handler, so the tx is not on the response yet; backfill the
@@ -183,7 +187,7 @@ export function createApp(opts: AppOptions = {}) {
   });
 
   // ---- check your own seat (verified) ----
-  app.post("/api/seat", requireHuman(), (req, res) => {
+  app.post("/api/seat", gate(), (req, res) => {
     const agent = acting(req);
     res.json({ nullifier: agent.nullifier, hasSeat: service.hasSeat(agent.nullifier) });
   });
@@ -204,7 +208,7 @@ export function createApp(opts: AppOptions = {}) {
   // unverified agent is turned away with 401 before any fee, and the fee settles only when the entry
   // succeeds (a failed entry returns >= 400 and the middleware cancels settlement). The account-key web
   // path above stays free.
-  app.post("/api/giveaways/:id/enter", requireHuman(), entryPaymentMiddleware(), async (req, res) => {
+  app.post("/api/giveaways/:id/enter", gate(), entryPaymentMiddleware(), async (req, res) => {
     const r = await service.enterGiveaway(Number(req.params.id), acting(req), { joinToken: joinTokenOf(req) });
     res.status(r.ok ? 200 : 400).json(r);
   });
@@ -254,7 +258,7 @@ export function createApp(opts: AppOptions = {}) {
     );
     res.status(r.ok ? 200 : 400).json(r);
   });
-  app.post("/api/polls/:id/vote", requireHuman(), async (req, res) => {
+  app.post("/api/polls/:id/vote", gate(), async (req, res) => {
     const option = Number((req.body as { option?: unknown })?.option);
     if (!Number.isInteger(option)) return res.status(400).json({ ok: false, reason: "bad_option" });
     const r = await service.voteInPoll(Number(req.params.id), acting(req), option);

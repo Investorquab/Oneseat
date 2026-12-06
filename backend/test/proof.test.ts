@@ -79,3 +79,39 @@ describe("proof HTTP API", () => {
     expect(typeof s.served).toBe("number");
   });
 });
+
+/**
+ * Replay safety over HTTP. SDK-level replay protection is off because the x402 flow re-sends the same signed
+ * request once (402 → retried with payment); this proves the replay cannot grant anything extra, because a
+ * seat is idempotent on the human nullifier. (The x402 payment itself is single-use via EIP-3009.)
+ */
+describe("replay / idempotency over HTTP (Self-signed)", () => {
+  let server: Server;
+  let base = "";
+  const NULL = "909090909";
+  beforeAll(() => {
+    // Inject a gate that simulates one verified human, so we can replay the SAME signed request twice.
+    const stubGate = () => (req: any, _res: any, next: any) => {
+      req.agent = { address: "0x8270c894048426Bde44D902156aE5C0324AA7F4e", agentId: 7n, nullifier: BigInt(NULL) };
+      next();
+    };
+    server = createApp({ requireHuman: stubGate as unknown as typeof import("../src/self.js").requireHuman }).listen(0);
+    base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  });
+  afterAll(() => server.close());
+
+  it("a replayed signed join yields ONE seat, not two", async () => {
+    const before = db.seatCount();
+    const post = () => fetch(base + "/api/join", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
+    const r1 = await post();
+    const j1 = (await r1.json()) as { alreadyHadSeat: boolean };
+    const r2 = await post(); // replay: identical request
+    const j2 = (await r2.json()) as { alreadyHadSeat: boolean };
+    expect(r1.status).toBe(200);
+    expect(r2.status).toBe(200);
+    expect(j1.alreadyHadSeat).toBe(false);
+    expect(j2.alreadyHadSeat).toBe(true); // the replay is recognised as the same human
+    expect(db.seatCount()).toBe(before + 1); // exactly one new seat, never two
+    expect(db.getSeat(NULL)).toBeTruthy();
+  });
+});
