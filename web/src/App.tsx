@@ -166,7 +166,8 @@ const SETTLEMENTS = [
 const ONCHAIN_PROOFS = [
   { what: "x402 join — activate a seat", amount: "0.10 USDC", tx: "0x4ee061c38c2398f7c027fc784e76afffc239cab3b8f32f4cd44c1608cf93ca62" },
   { what: "x402 entry — enter a giveaway", amount: "0.02 USDC", tx: "0x03009be39cb824755843e3ecb5140f2c6cd04945a6a68da40a44fe25f402945c" },
-  { what: "ERC-8004 agent registered", amount: "agentId 10270", tx: "0xd76dd71f2dda6bb9f640c39957680ec35b482fb2aa18f5e2fe59e1b3f23e9db3" },
+  { what: "x402 join — a second verified human (Self agentId 232)", amount: "0.10 USDC", tx: "0x1c412ef743f4125a668a0b6ba61b8c9a0502af894b769e2824b98a6830e86763" },
+  { what: "ERC-8004 agent registered", amount: "ERC-8004 agentId 10270", tx: "0xd76dd71f2dda6bb9f640c39957680ec35b482fb2aa18f5e2fe59e1b3f23e9db3" },
 ];
 const celoscan = (tx: string) => `https://celoscan.io/tx/${tx}`;
 
@@ -555,12 +556,12 @@ function Terminal() {
     { k: "cmd", t: "pnpm agent join", c: "# unregistered key — no Self Agent ID" },
     { k: "bad", t: "401 Unauthorized — turned away at the door, before any payment" },
     { k: "cmd", t: "pnpm agent register", c: "# one passport scan in the Self app" },
-    { k: "note", t: "Self Agent ID verified ✓ · agentId 10270" },
+    { k: "note", t: "Self Agent ID verified ✓ · Self agentId 263 · passport" },
     { k: "cmd", t: "pnpm agent join", c: "# verified, not yet paid" },
     { k: "pay", t: "402 Payment Required — 0.10 USDC over x402, gasless for the agent" },
     { k: "ok", t: "200 OK — seat activated · tx 0x4ee061c3…cf93ca62" },
     { k: "cmd", t: "pnpm agent join", c: "# a second agent under the same passport" },
-    { k: "ok", t: "200 OK — the same seat · one human, one seat" },
+    { k: "ok", t: "200 OK — the same seat, not charged again · one human, one seat" },
   ];
   return (
     <div className="term" role="img" aria-label="Agent CLI transcript: 401 turned away, 402 payment required, 200 served, and a second agent sharing the one seat">
