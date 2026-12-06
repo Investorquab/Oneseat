@@ -69,6 +69,18 @@ export function createApp(opts: AppOptions = {}) {
 
   app.get("/api/stats", (_req, res) => res.json(service.stats()));
 
+  // Public proof feed: headline counts + the recent accept/reject decisions (privacy-safe).
+  app.get("/api/proof", (_req, res) => res.json(service.proof()));
+
+  // Per-giveaway fairness report: served vs turned away, plus the draw proof.
+  app.get("/api/giveaways/:id/proof", async (req, res) => {
+    try {
+      res.json(await service.giveawayProof(Number(req.params.id)));
+    } catch (e) {
+      res.status(404).json({ error: "giveaway not found" });
+    }
+  });
+
   app.get("/api/giveaways/:id", async (req, res) => {
     try {
       res.json(await service.giveawayView(Number(req.params.id)));
@@ -90,6 +102,50 @@ export function createApp(opts: AppOptions = {}) {
   // Diagnostic: the x402 v2 buyer sends its payment under PAYMENT-SIGNATURE (v1 used X-PAYMENT), and the
   // facilitator settlement is echoed under PAYMENT-RESPONSE. We log all of them, plus the 402 error body,
   // so a failed verify/settle shows its real reason (the reason rides in the JSON body as { error }).
+  // Record every gate decision (served / turned away / payment required / refused) for the public proof
+  // feed. Mounted FIRST on each gated route so its response-finish hook captures the final status even when
+  // the Self gate short-circuits with 401. The subject identity is read at finish time, after requireHuman()
+  // (agent path) or requireAccount() (web path) has attached it to the request. This is what lets the
+  // /proof page show, with receipts, that OneSeat turns unverified callers away and serves verified humans.
+  const recordDecision =
+    (action: "join" | "enter" | "vote") => (req: Request, res: Response, next: NextFunction) => {
+      const origJson = res.json.bind(res);
+      let reason: string | undefined;
+      (res as unknown as { json: Response["json"] }).json = (body: unknown) => {
+        try {
+          const b = body as { reason?: unknown; error?: unknown };
+          const r = b?.reason ?? b?.error;
+          if (typeof r === "string") reason = r;
+        } catch {
+          /* ignore */
+        }
+        return origJson(body as never);
+      };
+      res.on("finish", () => {
+        const status = res.statusCode;
+        const outcome =
+          status === 401 ? "turned_away" : status === 402 ? "payment_required" : status < 400 ? "served" : "refused";
+        const agent = (req as unknown as { agent?: { address?: string; agentId?: unknown; nullifier?: unknown } }).agent;
+        const account = (req as unknown as {
+          account?: { agentAddress?: string; agentId?: string; nullifier?: string };
+        }).account;
+        const idParam = Number(req.params?.id);
+        service.logDecision({
+          action,
+          itemId: Number.isInteger(idParam) ? idParam : null,
+          outcome,
+          status,
+          channel: hasAccountKey(req) ? "web" : "agent",
+          nullifier: agent?.nullifier != null ? String(agent.nullifier) : account?.nullifier ?? null,
+          address: agent?.address ?? account?.agentAddress ?? null,
+          agentId: agent?.agentId != null ? String(agent.agentId) : account?.agentId ?? null,
+          tx: settlementTx(res) ?? null,
+          reason: reason ? reason.slice(0, 80) : null,
+        });
+      });
+      next();
+    };
+
   const logJoin = (req: Request, res: Response, next: NextFunction) => {
     const payHeader =
       req.header("payment-signature") ||
@@ -114,7 +170,7 @@ export function createApp(opts: AppOptions = {}) {
     });
     next();
   };
-  app.post("/api/join", logJoin, requireHuman(), joinPaymentMiddleware(), (req: Request, res: Response) => {
+  app.post("/api/join", recordDecision("join"), logJoin, requireHuman(), joinPaymentMiddleware(), (req: Request, res: Response) => {
     const agent = acting(req);
     const { seat, alreadyHadSeat } = service.activateSeat(agent, settlementTx(res));
     // The exact x402 flow settles AFTER this handler, so the tx is not on the response yet; backfill the
@@ -135,7 +191,7 @@ export function createApp(opts: AppOptions = {}) {
   // ---- enter a giveaway (verified; must hold a seat) ----
   // OneSeat Accounts authenticate with their account key instead of a Self signature; requests that
   // carry one are handled by the account route, everything else falls through to the agent route.
-  app.post("/api/giveaways/:id/enter", accountRoute, requireAccount(), async (req, res) => {
+  app.post("/api/giveaways/:id/enter", recordDecision("enter"), accountRoute, requireAccount(), async (req, res) => {
     const r = await safe(() =>
       service.enterGiveaway(Number(req.params.id), service.actingFromAccount(accountOf(req)), {
         requireSeat: false,
@@ -190,7 +246,7 @@ export function createApp(opts: AppOptions = {}) {
   });
 
   // ---- vote in a poll (verified; must hold a seat) ----
-  app.post("/api/polls/:id/vote", accountRoute, requireAccount(), async (req, res) => {
+  app.post("/api/polls/:id/vote", recordDecision("vote"), accountRoute, requireAccount(), async (req, res) => {
     const option = Number((req.body as { option?: unknown })?.option);
     if (!Number.isInteger(option)) return res.status(400).json({ ok: false, reason: "bad_option" });
     const r = await safe(() =>

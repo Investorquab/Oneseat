@@ -296,7 +296,84 @@ export async function hostPoll(args: {
 }
 
 export function stats() {
-  return { seats: db.seatCount(), accounts: db.accountCount(), network: config.network };
+  const c = db.decisionCounts();
+  return {
+    seats: db.seatCount(),
+    accounts: db.accountCount(),
+    network: config.network,
+    served: c.served,
+    turnedAway: c.turnedAway,
+    paymentRequired: c.paymentRequired,
+    refused: c.refused,
+  };
+}
+
+// ---- Proof: the public record that OneSeat actually turns bots away and serves verified humans -----
+
+/** Record a gate decision. Wrapped so a logging hiccup can never break the request it describes. */
+export function logDecision(d: db.DecisionInput): void {
+  try {
+    db.recordDecision(d);
+  } catch (e) {
+    console.error("[decision] record failed:", (e as Error).message);
+  }
+}
+
+const shortAddr = (a: string) => (a.length > 12 ? `${a.slice(0, 6)}…${a.slice(-4)}` : a);
+
+/** A privacy-safe view of one decision for the public proof feed (no passport data, no raw nullifier). */
+function publicDecision(r: db.DecisionRow) {
+  return {
+    action: r.action,
+    itemId: r.item_id,
+    outcome: r.outcome,
+    status: r.status,
+    channel: r.channel,
+    subject: r.address ? shortAddr(r.address) : "unverified caller",
+    tx: r.tx,
+    reason: r.reason,
+    at: r.created_at,
+  };
+}
+
+/** Headline counts + a recent feed of accept/reject decisions for the /proof page. */
+export function proof() {
+  const c = db.decisionCounts();
+  return {
+    network: config.network,
+    totals: {
+      humansServed: c.humansServed,
+      seats: db.seatCount(),
+      served: c.served,
+      turnedAway: c.turnedAway,
+      paymentRequired: c.paymentRequired,
+      refused: c.refused,
+      total: c.total,
+    },
+    recent: db.recentDecisions(40).map(publicDecision),
+  };
+}
+
+/** Per-giveaway fairness report: who was served, who was turned away, and the draw proof. */
+export async function giveawayProof(id: number) {
+  const g = await giveawayView(id);
+  const rows = db.decisionsForGiveaway(id, 100);
+  const tally = { served: 0, turnedAway: 0, paymentRequired: 0, refused: 0 };
+  for (const r of rows) {
+    if (r.outcome === "served") tally.served++;
+    else if (r.outcome === "turned_away") tally.turnedAway++;
+    else if (r.outcome === "payment_required") tally.paymentRequired++;
+    else tally.refused++;
+  }
+  return {
+    id,
+    title: g.title ?? `Giveaway #${id}`,
+    state: g.state,
+    entrantCount: g.entrantCount,
+    resolved: g.resolved,
+    tally,
+    recent: rows.slice(0, 20).map(publicDecision),
+  };
 }
 
 // ---- Host-funded giveaways from a Telegram group -----------------------------------------------

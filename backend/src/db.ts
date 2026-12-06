@@ -144,6 +144,26 @@ CREATE TABLE IF NOT EXISTS giveaway_results (
   tx           TEXT,
   resolved_at  INTEGER NOT NULL
 );
+-- Gate decisions: every join / enter / vote attempt and how OneSeat answered it. This is the public
+-- "proof it works" record - it shows the Self gate turning unverified callers away (401), the x402 paywall
+-- metering the rest (402), and verified+paid requests being served (2xx). No passport data is ever stored
+-- (OneSeat only ever receives a human nullifier); /api/proof exposes only a short, redacted subject.
+CREATE TABLE IF NOT EXISTS decisions (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  action     TEXT NOT NULL,       -- 'join' | 'enter' | 'vote'
+  item_id    INTEGER,             -- giveaway / poll id (NULL for join)
+  outcome    TEXT NOT NULL,       -- 'served' | 'turned_away' | 'payment_required' | 'refused'
+  status     INTEGER NOT NULL,    -- HTTP status code
+  channel    TEXT NOT NULL,       -- 'agent' (Self-signed) | 'web' (account key)
+  nullifier  TEXT,                -- subject human nullifier, if the request was verified
+  address    TEXT,                -- subject agent wallet, if known
+  agent_id   TEXT,
+  tx         TEXT,                -- x402 settlement tx hash, if one settled
+  reason     TEXT,                -- short machine reason for a refusal
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_decisions_created ON decisions(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_decisions_item ON decisions(action, item_id);
 `);
 
 const now = () => Date.now();
@@ -541,6 +561,96 @@ export function markWinningsSwept(nullifier: string, token: string, tx: string) 
 }
 export function markWinningNotified(giveawayId: number, nullifier: string) {
   _markNotified.run(giveawayId, nullifier);
+}
+
+// ---- decisions (the public "proof it works" record) --------------------------------------------
+export type Outcome = "served" | "turned_away" | "payment_required" | "refused";
+
+export interface DecisionInput {
+  action: "join" | "enter" | "vote";
+  itemId?: number | null;
+  outcome: Outcome;
+  status: number;
+  channel: "agent" | "web";
+  nullifier?: string | null;
+  address?: string | null;
+  agentId?: string | null;
+  tx?: string | null;
+  reason?: string | null;
+}
+
+export interface DecisionRow {
+  id: number;
+  action: string;
+  item_id: number | null;
+  outcome: Outcome;
+  status: number;
+  channel: string;
+  nullifier: string | null;
+  address: string | null;
+  agent_id: string | null;
+  tx: string | null;
+  reason: string | null;
+  created_at: number;
+}
+
+const _insertDecision = db.prepare(
+  `INSERT INTO decisions (action, item_id, outcome, status, channel, nullifier, address, agent_id, tx, reason, created_at)
+   VALUES (@action, @item_id, @outcome, @status, @channel, @nullifier, @address, @agent_id, @tx, @reason, @created_at)`
+);
+const _recentDecisions = db.prepare("SELECT * FROM decisions ORDER BY created_at DESC, id DESC LIMIT ?");
+const _decisionsForGiveaway = db.prepare(
+  "SELECT * FROM decisions WHERE action = 'enter' AND item_id = ? ORDER BY created_at DESC, id DESC LIMIT ?"
+);
+const _decisionCounts = db.prepare("SELECT outcome, COUNT(*) AS c FROM decisions GROUP BY outcome");
+const _humansServed = db.prepare(
+  "SELECT COUNT(DISTINCT nullifier) AS c FROM decisions WHERE outcome = 'served' AND nullifier IS NOT NULL"
+);
+
+export function recordDecision(d: DecisionInput): void {
+  _insertDecision.run({
+    action: d.action,
+    item_id: d.itemId ?? null,
+    outcome: d.outcome,
+    status: d.status,
+    channel: d.channel,
+    nullifier: d.nullifier ?? null,
+    address: d.address ?? null,
+    agent_id: d.agentId ?? null,
+    tx: d.tx ?? null,
+    reason: d.reason ?? null,
+    created_at: now(),
+  });
+}
+export function recentDecisions(limit = 30): DecisionRow[] {
+  return _recentDecisions.all(limit) as DecisionRow[];
+}
+export function decisionsForGiveaway(id: number, limit = 50): DecisionRow[] {
+  return _decisionsForGiveaway.all(id, limit) as DecisionRow[];
+}
+export interface DecisionCounts {
+  served: number;
+  turnedAway: number;
+  paymentRequired: number;
+  refused: number;
+  total: number;
+  humansServed: number;
+}
+export function decisionCounts(): DecisionCounts {
+  const rows = _decisionCounts.all() as { outcome: Outcome; c: number }[];
+  const by = Object.fromEntries(rows.map((r) => [r.outcome, r.c])) as Record<Outcome, number>;
+  const served = by.served ?? 0;
+  const turnedAway = by.turned_away ?? 0;
+  const paymentRequired = by.payment_required ?? 0;
+  const refused = by.refused ?? 0;
+  return {
+    served,
+    turnedAway,
+    paymentRequired,
+    refused,
+    total: served + turnedAway + paymentRequired + refused,
+    humansServed: (_humansServed.get() as { c: number }).c,
+  };
 }
 
 // ---- kv (watcher cursor etc.) ------------------------------------------------------------------
