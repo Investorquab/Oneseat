@@ -9,7 +9,7 @@ Built for the **Agents Open for Business** hackathon (Celo), **Self Agent ID: Ve
 > ### What a judge can check in 2 minutes
 >
 > - **Use it now.** Open [one1seat.vercel.app](https://one1seat.vercel.app), sign in with Self (or an account key), and you land on a seat. The landing page shows the live on-chain settlements and the "how a seat is served" flow.
-> - **See it decide.** The [live proof page](https://one1seat.vercel.app/#proof) records how OneSeat answered every join, entry and vote — served, turned away (no Self ID), or metered over x402 — with on-chain receipts. See [`#proof-it-works`](#proof-it-works) and [`CLAIMS.md`](CLAIMS.md).
+> - **See it decide.** The [live proof page](https://one1seat.vercel.app/#demo) records how OneSeat answered every join, entry and vote — served, turned away (no Self ID), or metered over x402 — with on-chain receipts. See [`#proof-it-works`](#proof-it-works) and [`CLAIMS.md`](CLAIMS.md).
 > - **Identity changes who is served.** `requireHuman()` runs *before* the x402 paywall on `POST /api/join` and `POST /api/giveaways/:id/enter` ([`backend/src/api.ts`](backend/src/api.ts)) and [`backend/src/self.ts`](backend/src/self.ts)): no valid Self Agent ID → **401** at the door; verified but unpaid → **402**; verified and paid → a seat. The contracts re-check on-chain, so the rule holds even if the backend is bypassed.
 > - **Real x402 on Celo.** Join settles 0.10 USDC ([`0x4ee061c3…cf93ca62`](https://celoscan.io/tx/0x4ee061c38c2398f7c027fc784e76afffc239cab3b8f32f4cd44c1608cf93ca62)), entry settles 0.02 USDC ([`0x03009be3…f402945c`](https://celoscan.io/tx/0x03009be39cb824755843e3ecb5140f2c6cd04945a6a68da40a44fe25f402945c)) — both move USDC from the buyer to the registered PayTo, gasless for the agent (EIP-3009 via the Celo facilitator).
 > - **Verified identity + attribution.** ERC-8004 agent identity **agentId 10270** ([registration tx `0xd76dd71f…f23e9db3`](https://celoscan.io/tx/0xd76dd71f2dda6bb9f640c39957680ec35b482fb2aa18f5e2fe59e1b3f23e9db3)); every OneSeat transaction carries the ERC-8021 attribution tag **`celo_f5886810da35`**.
@@ -103,10 +103,10 @@ sequenceDiagram
 
 ## Proof it works
 
-A gate is only convincing if you can watch it reject and accept. OneSeat records **every** join, entry and vote decision and publishes it on a **[live proof page](https://one1seat.vercel.app/#proof)** — so a reviewer sees, with receipts, that an unverified caller is turned away *before* any payment and a verified human is served.
+A gate is only convincing if you can watch it reject and accept. OneSeat records **every** join, entry and vote decision and publishes it on a **[live proof page](https://one1seat.vercel.app/#demo)** — so a reviewer sees, with receipts, that an unverified caller is turned away *before* any payment and a verified human is served.
 
 - **What is recorded.** Each decision is one of **served** (2xx), **turned away** (`401`, no valid Self Agent ID), **payment required** (`402`, the x402 paywall doing its job) or **refused** (a rule, e.g. already entered). Stored in the `decisions` table ([`backend/src/db.ts`](backend/src/db.ts)) by a middleware mounted *before* the Self gate ([`backend/src/api.ts`](backend/src/api.ts)), so even a `401` is captured. No passport data is ever stored — OneSeat only ever receives a nullifier, and `/api/proof` exposes only a short, redacted subject (a truncated agent wallet, or "unverified caller").
-- **Where to see it.** The landing page shows the on-chain settlements and a terminal transcript of the flow; the **[`/#proof`](https://one1seat.vercel.app/#proof)** page shows live counters (humans served, turned away, metered) and a feed of recent decisions with Celoscan links; each giveaway has a **Fairness** view (served vs turned away + the draw proof) from `GET /api/giveaways/:id/proof`.
+- **Where to see it.** The landing page shows the on-chain settlements and a terminal transcript of the flow; the **[open demo](https://one1seat.vercel.app/#demo)** page shows live counters (humans served, turned away, metered) and a feed of recent decisions with Celoscan links; each giveaway has a **Fairness** view (served vs turned away + the draw proof) from `GET /api/giveaways/:id/proof`.
 
 The accept/reject contract, which [`backend/test/proof.test.ts`](backend/test/proof.test.ts) verifies:
 

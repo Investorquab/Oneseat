@@ -1,8 +1,8 @@
 # Claims & evidence
 
-Every claim OneSeat makes in its README, on its landing page, on the [live proof page](https://one1seat.vercel.app/#proof) and in its submission maps to something a reviewer can check: an on-chain transaction, a test, or the live backend. This file also states plainly **which activity is the team's own** so none of it is mistaken for independent outside usage.
+Every claim OneSeat makes in its README, on its landing page, on the [live proof page](https://one1seat.vercel.app/#demo) and in its submission maps to something a reviewer can check: an on-chain transaction, a test, or the live backend. This file also states plainly **which activity is the team's own** so none of it is mistaken for independent outside usage.
 
-Landing page: **https://one1seat.vercel.app** · Proof: **https://one1seat.vercel.app/#proof**
+Landing page: **https://one1seat.vercel.app** · Proof: **https://one1seat.vercel.app/#demo**
 
 ## What counts as what
 
@@ -22,7 +22,7 @@ The `/proof` page shows a short, redacted subject for each decision (a truncated
 | Claim | Evidence |
 | --- | --- |
 | **Identity gates access.** No valid Self Agent ID → `401` before any payment; verified-unpaid → `402`; verified+paid → served. | Backend test [`backend/test/proof.test.ts`](backend/test/proof.test.ts) asserts an unsigned `POST /api/join` returns `401` and is recorded as `turned_away`; the gate order lives in [`backend/src/api.ts`](backend/src/api.ts) + [`backend/src/self.ts`](backend/src/self.ts). Live: run the agent CLI unsigned (see [`examples/agent`](examples/agent)) and watch `/proof`. |
-| **Every decision is recorded** (served / turned away / metered / refused). | `decisions` table + `GET /api/proof` ([`backend/src/db.ts`](backend/src/db.ts), [`backend/src/service.ts`](backend/src/service.ts)); shown live at [`/#proof`](https://one1seat.vercel.app/#proof). |
+| **Every decision is recorded** (served / turned away / metered / refused). | `decisions` table + `GET /api/proof` ([`backend/src/db.ts`](backend/src/db.ts), [`backend/src/service.ts`](backend/src/service.ts)); shown live in the [open demo](https://one1seat.vercel.app/#demo). |
 | **Real x402 on Celo — 0.10 USDC join, 0.02 USDC entry, gasless.** | Join [`0x4ee061c3…cf93ca62`](https://celoscan.io/tx/0x4ee061c38c2398f7c027fc784e76afffc239cab3b8f32f4cd44c1608cf93ca62); entry [`0x03009be3…f402945c`](https://celoscan.io/tx/0x03009be39cb824755843e3ecb5140f2c6cd04945a6a68da40a44fe25f402945c). Both move USDC from the agent to the PayTo. |
 | **ERC-8004 agent identity (agentId 10270).** | Registration tx [`0xd76dd71f…f23e9db3`](https://celoscan.io/tx/0xd76dd71f2dda6bb9f640c39957680ec35b482fb2aa18f5e2fe59e1b3f23e9db3); doc at [`/agent.json`](https://one1seat.vercel.app/agent.json) and [`/.well-known/agent-registration.json`](https://one1seat.vercel.app/.well-known/agent-registration.json). |
 | **One human, one seat** across every wallet and agent. | Keyed on the Self human nullifier in [`backend/src/db.ts`](backend/src/db.ts) (`seats` PK = nullifier) and re-checked on-chain by the contracts; tests in [`backend/test/db.test.ts`](backend/test/db.test.ts). |

@@ -7,7 +7,7 @@ giveaway or a poll reaches real people instead of bots and multi-wallet farmers.
 
 - App: https://one1seat.vercel.app
 - API base: `https://oneseat-api.185-7-81-139.sslip.io`
-- Proof (live accept/reject record): https://one1seat.vercel.app/#proof
+- Open demo / live proof (accept/reject record): https://one1seat.vercel.app/#demo
 - Agent registration (ERC-8004): https://one1seat.vercel.app/.well-known/agent-registration.json
 - Source: https://github.com/Investorquab/Oneseat
 
