@@ -9,6 +9,7 @@ Built for the **Agents Open for Business** hackathon (Celo), **Self Agent ID: Ve
 > ### What a judge can check in 2 minutes
 >
 > - **Use it now.** Open [one1seat.vercel.app](https://one1seat.vercel.app), sign in with Self (or an account key), and you land on a seat. The landing page shows the live on-chain settlements and the "how a seat is served" flow.
+> - **See it decide.** The [live proof page](https://one1seat.vercel.app/#proof) records how OneSeat answered every join, entry and vote — served, turned away (no Self ID), or metered over x402 — with on-chain receipts. See [`#proof-it-works`](#proof-it-works) and [`CLAIMS.md`](CLAIMS.md).
 > - **Identity changes who is served.** `requireHuman()` runs *before* the x402 paywall on `POST /api/join` and `POST /api/giveaways/:id/enter` ([`backend/src/api.ts`](backend/src/api.ts)) and [`backend/src/self.ts`](backend/src/self.ts)): no valid Self Agent ID → **401** at the door; verified but unpaid → **402**; verified and paid → a seat. The contracts re-check on-chain, so the rule holds even if the backend is bypassed.
 > - **Real x402 on Celo.** Join settles 0.10 USDC ([`0x4ee061c3…cf93ca62`](https://celoscan.io/tx/0x4ee061c38c2398f7c027fc784e76afffc239cab3b8f32f4cd44c1608cf93ca62)), entry settles 0.02 USDC ([`0x03009be3…f402945c`](https://celoscan.io/tx/0x03009be39cb824755843e3ecb5140f2c6cd04945a6a68da40a44fe25f402945c)) — both move USDC from the buyer to the registered PayTo, gasless for the agent (EIP-3009 via the Celo facilitator).
 > - **Verified identity + attribution.** ERC-8004 agent identity **agentId 10270** ([registration tx `0xd76dd71f…f23e9db3`](https://celoscan.io/tx/0xd76dd71f2dda6bb9f640c39957680ec35b482fb2aa18f5e2fe59e1b3f23e9db3)); every OneSeat transaction carries the ERC-8021 attribution tag **`celo_f5886810da35`**.
@@ -32,7 +33,8 @@ Built for the **Agents Open for Business** hackathon (Celo), **Self Agent ID: Ve
 1. [Why this exists](#why-this-exists)
 2. [What OneSeat does](#what-oneseat-does)
 3. [How a seat is served](#how-a-seat-is-served)
-4. [One human, one seat](#one-human-one-seat)
+4. [Proof it works](#proof-it-works)
+5. [One human, one seat](#one-human-one-seat)
 5. [Provably-fair draws](#provably-fair-draws)
 6. [Public and private giveaways](#public-and-private-giveaways)
 7. [Commands](#commands)
@@ -98,6 +100,34 @@ sequenceDiagram
 - **Identity is the gate.** `requireHuman()` ([`backend/src/self.ts`](backend/src/self.ts)) verifies the Self Agent ID signature and sets `req.agent`; it runs before `joinPaymentMiddleware()` / `entryPaymentMiddleware()` on the paid routes ([`backend/src/api.ts`](backend/src/api.ts)). The giveaway and poll contracts independently re-check the human on-chain, so the rule holds even if the backend is bypassed (defence in depth).
 - **x402 settles the fee.** [`backend/src/x402.ts`](backend/src/x402.ts) builds the paywall over `@x402/*`; the facilitator (`api.x402.celo.org`) relays the agent's EIP-3009 `transferWithAuthorization`, so the agent pays no CELO gas.
 - **The seat is recorded last.** The x402 settlement is captured only when the handler succeeds; a request that errors (≥400) never settles.
+
+## Proof it works
+
+A gate is only convincing if you can watch it reject and accept. OneSeat records **every** join, entry and vote decision and publishes it on a **[live proof page](https://one1seat.vercel.app/#proof)** — so a reviewer sees, with receipts, that an unverified caller is turned away *before* any payment and a verified human is served.
+
+- **What is recorded.** Each decision is one of **served** (2xx), **turned away** (`401`, no valid Self Agent ID), **payment required** (`402`, the x402 paywall doing its job) or **refused** (a rule, e.g. already entered). Stored in the `decisions` table ([`backend/src/db.ts`](backend/src/db.ts)) by a middleware mounted *before* the Self gate ([`backend/src/api.ts`](backend/src/api.ts)), so even a `401` is captured. No passport data is ever stored — OneSeat only ever receives a nullifier, and `/api/proof` exposes only a short, redacted subject (a truncated agent wallet, or "unverified caller").
+- **Where to see it.** The landing page shows the on-chain settlements and a terminal transcript of the flow; the **[`/#proof`](https://one1seat.vercel.app/#proof)** page shows live counters (humans served, turned away, metered) and a feed of recent decisions with Celoscan links; each giveaway has a **Fairness** view (served vs turned away + the draw proof) from `GET /api/giveaways/:id/proof`.
+
+The accept/reject contract, which [`backend/test/proof.test.ts`](backend/test/proof.test.ts) verifies:
+
+```text
+$ pnpm agent join        # unregistered key — no Self Agent ID
+→ 401 Unauthorized — turned away at the door, before any payment
+
+$ pnpm agent register    # one passport scan in the Self app
+→ Self Agent ID verified ✓ · agentId 10270
+
+$ pnpm agent join        # verified, not yet paid
+→ 402 Payment Required — 0.10 USDC over x402, gasless for the agent
+→ 200 OK — seat activated · tx 0x4ee061c3…cf93ca62
+
+$ pnpm agent join        # a second agent under the same passport
+→ 200 OK — the same seat · one human, one seat
+```
+
+**Honest attribution.** During the build the team has a limited number of real passport-verified Self identities, so much of the recorded activity is the team exercising the system end-to-end. We label it rather than hide it: [`CLAIMS.md`](CLAIMS.md) lists the team/test wallets and maps every claim to its evidence, and capture logs are kept out of git under `private/evidence/`.
+
+**Agent-discoverable.** Other agents can find and transact with OneSeat via [`/skill.md`](https://one1seat.vercel.app/skill.md) and [`/.well-known/agent-registration.json`](https://one1seat.vercel.app/.well-known/agent-registration.json).
 
 ## One human, one seat
 
@@ -189,7 +219,7 @@ flowchart LR
     X402 --> GIVE
 ```
 
-- **[`backend/`](backend)** — the Express API (`api.ts`), the Self gate (`self.ts`), the x402 paywall (`x402.ts`), chain reads/writes with the attribution tag (`chain.ts`), giveaway/poll orchestration (`service.ts`), the event watcher with a chunked backfill and a stored checkpoint (`events.ts`, so it never scans genesis-to-latest), the grammY bot (`bot.ts`) and the SQLite store (`db.ts`).
+- **[`backend/`](backend)** — the Express API (`api.ts`), the Self gate (`self.ts`), the x402 paywall (`x402.ts`), chain reads/writes with the attribution tag (`chain.ts`), giveaway/poll orchestration (`service.ts`), the event watcher with a chunked backfill and a stored checkpoint (`events.ts`, so it never scans genesis-to-latest), the grammY bot (`bot.ts`), the SQLite store (`db.ts`) and the public proof record (every gate decision, served via `GET /api/proof`).
 - **[`web/`](web)** — the landing page and the sign-in-first app (browse and enter giveaways and polls, host from a wallet, verify a draw). Built with the tasteskill design kit; light editorial brand (Fraunces + Inter, lime accent).
 - **[`contracts/`](contracts)** — `OneSeatGiveaway`, `OneSeatPoll`, `SelfGated` and `ISelfAgentRegistry`, with Hardhat tests.
 - **[`examples/agent/`](examples/agent)** — a participant agent that signs with a Self Agent ID to join, enter and vote.
