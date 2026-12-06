@@ -309,6 +309,8 @@ Chain `42220`. Explorer: [celoscan.io](https://celoscan.io).
 | ERC-8004 agent registered (agentId 10270) | — | — | [`0xd76dd71f…f23e9db3`](https://celoscan.io/tx/0xd76dd71f2dda6bb9f640c39957680ec35b482fb2aa18f5e2fe59e1b3f23e9db3) |
 | x402 join settled | agent `0x8270…7F4e` → PayTo `0x00d1…e486` | **0.10 USDC** | [`0x4ee061c3…cf93ca62`](https://celoscan.io/tx/0x4ee061c38c2398f7c027fc784e76afffc239cab3b8f32f4cd44c1608cf93ca62) |
 | x402 entry settled | agent `0x8270…7F4e` → PayTo `0x00d1…e486` | **0.02 USDC** | [`0x03009be3…f402945c`](https://celoscan.io/tx/0x03009be39cb824755843e3ecb5140f2c6cd04945a6a68da40a44fe25f402945c) |
+| x402 join settled | agent `0x8270…7F4e` → PayTo `0x00d1…e486` | **0.10 USDC** | [`0x237578fc…c8691baf`](https://celoscan.io/tx/0x237578fcae7ea9010248f57cca2a4f2feca6ba403d131a083d92b3e2c8691baf) |
+| x402 entry settled (giveaway #3) | agent `0x8270…7F4e` → PayTo `0x00d1…e486` | **0.02 USDC** | [`0x16af758a…d0f369c5`](https://celoscan.io/tx/0x16af758a5e4c4557a441aaaece15f43218bcfac51b5921ee15fedd23d0f369c5) |
 
 Each x402 settlement moves USDC from the agent wallet to the PayTo and is **gasless for the agent** (the Celo facilitator relays an EIP-3009 `transferWithAuthorization`; the tx `from` is the relayer, the USDC `Transfer` is agent → PayTo). The **ERC-8021 attribution tag** `celo_f5886810da35` rides every transaction OneSeat *sends itself* (operator writes, payouts, and the host create-giveaway calldata); x402 fee settlements are not tagged (x402 has no tag field yet), which is why they are attributed by the **PayTo address** instead.
 
