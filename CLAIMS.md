@@ -11,7 +11,7 @@ OneSeat is live on **Celo mainnet** (chain `42220`). One wallet is ours. Everyon
 | Who | Wallet | Self agentId | Treat as |
 | --- | --- | --- | --- |
 | **OneSeat team** (operator, agent, test buyer) | `0x8270c894048426Bde44D902156aE5C0324AA7F4e` | [263](https://agent-api.self.xyz/api/agent/info/42220/263) | **Ours.** Operator writes, our own agent's joins and entries. Not outside use. |
-| **OneSeat team** (x402 PayTo, receives fees) | `0x00d1E86040d88397F4eB187c38dC527F6659e486` | — | **Ours.** Where seat and entry fees land. |
+| **OneSeat team** (x402 PayTo, receives fees) | `0x00d1E86040d88397F4eB187c38dC527F6659e486` | - | **Ours.** Where seat and entry fees land. |
 | Participant A | `0x21a0ef071223947Ec9ff04EB4Bf12b87d25547D5` | [273](https://agent-api.self.xyz/api/agent/info/42220/273) | Outside, passport-verified |
 | Participant B | `0x282233178601ff27204211B22957066E0de71C38` | [278](https://agent-api.self.xyz/api/agent/info/42220/278) | Outside, passport-verified |
 | Participant C | `0xcEE8255e816CA1F9690B7833aA417f91108Ec402` | [281](https://agent-api.self.xyz/api/agent/info/42220/281) | Outside, passport-verified |
@@ -20,6 +20,18 @@ OneSeat is live on **Celo mainnet** (chain `42220`). One wallet is ours. Everyon
 | Participant F (own agent, paid over x402) | `0x0607ecdb3467757f2fe79bb9b9acc74b9b53a527` | [232](https://agent-api.self.xyz/api/agent/info/42220/232) | Outside, passport-verified |
 
 Participants are listed by wallet only. OneSeat never receives names or passport data, only the anonymous nullifier.
+
+## Named host: Mini Kitchen
+
+[Mini Kitchen](https://x.com/minikitchen_) (`@minikitchen_` on X), an NFT community, runs OneSeat's private giveaway **#4 "VIP community drop"**: 0.20 USDT split between 3 winners, invite link only, open now, draw at block `85069597`.
+
+| Claim | Evidence |
+| --- | --- |
+| The giveaway exists, is funded and is open | Created 2026-12-05 11:32 UTC in [`0x33c2eb83…005b91df`](https://celoscan.io/tx/0x33c2eb836cfc3d7edfa153e60bdc8c28914fe08623c02bb83a21da45005b91df); `getGiveaway(4)` on `0xB7b375668C93510E134cd3451bA5E8a4376e3A6a` |
+| It is private | [`/api/giveaways/4`](https://oneseat-api.185-7-81-139.sslip.io/api/giveaways/4) returns `"visibility":"private"`; entry without the invite token is refused in `enterGiveaway` (`backend/src/service.ts`) |
+| Who the chain shows as host | `0x8270…7F4e`, **ours**: OneSeat created and funded it from its operator wallet on Mini Kitchen's behalf |
+
+More Mini Kitchen giveaways are planned and will be added here with their transactions.
 
 ## What the outside participants did
 

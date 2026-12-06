@@ -1,4 +1,4 @@
-# For judges — verify OneSeat in 2 minutes
+# For judges: verify OneSeat in 2 minutes
 
 **One verified human, one seat.** OneSeat is a Self-gated, x402-metered access layer on **Celo mainnet**. You can confirm it works without a wallet, without keys, and without trusting us.
 
@@ -6,11 +6,11 @@ Landing page: **https://one1seat.vercel.app** · Open demo: **https://one1seat.v
 
 ## Fastest: the open demo (no wallet)
 
-Open **https://one1seat.vercel.app/#demo** (the "Open demo" button on the landing page). It runs live, in your browser, against the real backend and Celo mainnet, shows PASS/FAIL for each check below — including making the Self gate reject an unverified caller (`401`) in front of you — and on the same page shows the live proof counters, the on-chain settlements, and the recent decision feed:
+Open **https://one1seat.vercel.app/#demo** (the "Open demo" button on the landing page). It runs live, in your browser, against the real backend and Celo mainnet, shows PASS/FAIL for each check below (including making the Self gate reject an unverified caller (`401`) in front of you), and on the same page shows the live proof counters, the on-chain settlements, and the recent decision feed:
 
 1. Backend reachable
 2. Running on Celo mainnet (chain `42220`)
-3. **Self gate turns an unverified caller away — `401`, before any payment**
+3. **Self gate turns an unverified caller away with `401`, before any payment**
 4. Every action is metered over x402 (0.10 USDC join · 0.02 USDC enter)
 5. The proof record is live (served / turned away / metered counts)
 6. Agent skill document published (`/skill.md`)
@@ -40,11 +40,13 @@ It runs 13 checks against the live deployment using only public URLs, Self's pub
 
 ## Who has used it
 
+**Named host: [Mini Kitchen](https://x.com/minikitchen_)** (`@minikitchen_`), an NFT community, runs the private giveaway #4 "VIP community drop" (0.20 USDT, 3 winners, invite only, live now; created in [`0x33c2eb83…`](https://celoscan.io/tx/0x33c2eb836cfc3d7edfa153e60bdc8c28914fe08623c02bb83a21da45005b91df) from our operator wallet on their behalf). Details: [README](README.md#named-host-mini-kitchen).
+
 Six passport-verified people outside the team (Self agentIds 232, 273, 278, 281, 287, 288), each with a different human nullifier. Five entered giveaway #3 and one paid a 0.10 USDC x402 join with their own agent. Our own wallet (`0x8270…7F4e`, agentId 263) is labelled as ours. Wallet-by-wallet proof: [`CLAIMS.md`](CLAIMS.md) and the README's [Who uses it](README.md#who-uses-it).
 
 ## The deeper proof
 
-- **Live decision feed:** https://one1seat.vercel.app/#demo — every join/entry/vote and how OneSeat answered it, with Celoscan links.
+- **Live decision feed:** https://one1seat.vercel.app/#demo shows every join/entry/vote and how OneSeat answered it, with Celoscan links.
 - **Security:** the internal audit, with every finding kept, is in [`audit.md`](audit.md).
 - **On-chain anchors:** [registration](https://celoscan.io/tx/0xd76dd71f2dda6bb9f640c39957680ec35b482fb2aa18f5e2fe59e1b3f23e9db3) (ERC-8004 agentId 10270), [x402 join 0.10 USDC](https://celoscan.io/tx/0x4ee061c38c2398f7c027fc784e76afffc239cab3b8f32f4cd44c1608cf93ca62), [x402 entry 0.02 USDC](https://celoscan.io/tx/0x03009be39cb824755843e3ecb5140f2c6cd04945a6a68da40a44fe25f402945c).
 - **Honest attribution:** [`CLAIMS.md`](CLAIMS.md) labels our own wallets, lists each outside participant with proof, and maps every claim to its evidence.
@@ -52,4 +54,4 @@ Six passport-verified people outside the team (Self agentIds 232, 273, 278, 281,
 
 ## What needs our verified identity
 
-The full **paid** path (`402 → 200`, a real USDC settlement, a seat activated, and two agents under one passport sharing that seat) requires a real passport-verified Self identity, so we demonstrate it with our own agent and point to an outside participant's own paid join — see [`examples/agent`](examples/agent) and the recorded settlements above. The *rejection* half (`401`) you can trigger yourself from the judge console at any time.
+The full **paid** path (`402 → 200`, a real USDC settlement, a seat activated, and two agents under one passport sharing that seat) requires a real passport-verified Self identity, so we demonstrate it with our own agent and point to an outside participant's own paid join. See [`examples/agent`](examples/agent) and the recorded settlements above. The *rejection* half (`401`) you can trigger yourself from the judge console at any time.
