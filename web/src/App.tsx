@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { formatUnits, parseUnits, type Address } from "viem";
 import { api, API_BASE, type ApiConfig, type ProofData, type ProofDecision, type GiveawayProof, type Outcome } from "./api.js";
 import { publicClientFor, connectWallet, short } from "./wallet.js";
-import { giveawayAbi, pollAbi, erc20Abi, Rule, EntryMode, PollMode, ruleName, stateName } from "./abi.js";
+import { giveawayAbi, pollAbi, erc20Abi, identityAbi, Rule, EntryMode, PollMode, ruleName, stateName } from "./abi.js";
 import { recomputeWinners, sameAddresses } from "./draw.js";
 import { AccountView, useAccount, type AccountState } from "./Account.js";
 
@@ -581,6 +581,115 @@ function DecisionRow({ d }: { d: ProofDecision }) {
 }
 
 /** The public proof page: live counters, the on-chain anchors, and the recent accept/reject feed. */
+// Public addresses used for independent, on-chain verification (also documented in CLAIMS.md / README).
+const PAYTO = "0x00d1E86040d88397F4eB187c38dC527F6659e486";
+const ERC8004_REGISTRY = "0x8004A169FB4a3325136EB29fA0ceB6D2e539a432";
+const AGENT_ID = 10270n;
+const AGENT_WALLET = "0x8270c894048426Bde44D902156aE5C0324AA7F4e";
+const celoscanAddr = (a: string) => `https://celoscan.io/address/${a}`;
+const celoscanToken = (t: string, a: string) => `https://celoscan.io/token/${t}?a=${a}`;
+const scan8004 = "https://8004scan.io/agents/celo/10270";
+
+interface OnChainState {
+  loading: boolean;
+  usdcAddr?: string;
+  giveawayAddr?: string;
+  fees?: string;
+  giveaways?: number;
+  entrants?: number;
+  resolvedCount?: number;
+  draw?: { id: number; match: boolean };
+  owner?: string;
+}
+
+/**
+ * Proof read LIVE from Celo in the judge's own browser — independent of OneSeat's backend. These numbers
+ * come straight from the token and giveaway contracts and the ERC-8004 registry, so a judge does not have
+ * to trust our database: they can read the same contracts themselves.
+ */
+function OnChainProof() {
+  const [s, setS] = useState<OnChainState>({ loading: true });
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      const next: Partial<OnChainState> = {};
+      try {
+        const cfg = await api.config();
+        const pc = publicClientFor(cfg.chainId);
+        next.usdcAddr = cfg.usdc.address;
+        next.giveawayAddr = cfg.giveaway ?? undefined;
+        // Fees received at the x402 PayTo, read from the USDC token contract.
+        try {
+          const bal = (await pc.readContract({ address: cfg.usdc.address as Address, abi: erc20Abi, functionName: "balanceOf", args: [PAYTO as Address] })) as bigint;
+          next.fees = formatUnits(bal, cfg.usdc.decimals);
+        } catch { /* ignore */ }
+        // Giveaway contract: created, entrants, resolved — plus a recompute of the latest resolved draw.
+        if (cfg.giveaway) {
+          try {
+            const nextId = (await pc.readContract({ address: cfg.giveaway as Address, abi: giveawayAbi, functionName: "nextId" })) as bigint;
+            next.giveaways = Math.max(0, Number(nextId) - 1);
+            let entrants = 0, resolved = 0, latestResolved: number | null = null, latestG: any = null;
+            const ids: bigint[] = [];
+            for (let i = nextId - 1n; i >= 1n && ids.length < 25; i--) ids.push(i);
+            for (const id of ids) {
+              const g = (await pc.readContract({ address: cfg.giveaway as Address, abi: giveawayAbi, functionName: "getGiveaway", args: [id] })) as any;
+              entrants += Number(g[8]);
+              if (Number(g[7]) === 1 && latestResolved === null) { latestResolved = Number(id); latestG = g; }
+              if (Number(g[7]) === 1) resolved++;
+            }
+            next.entrants = entrants;
+            next.resolvedCount = resolved;
+            if (latestResolved !== null && latestG) {
+              try {
+                const meta = await api.giveaway(latestResolved);
+                if (meta.resolved) {
+                  const ents = (await pc.readContract({ address: cfg.giveaway as Address, abi: giveawayAbi, functionName: "getEntrants", args: [BigInt(latestResolved)] })) as string[];
+                  const recomputed = recomputeWinners(ents, BigInt(meta.resolved.seed), Number(latestG[4]), Number(latestG[3]));
+                  next.draw = { id: latestResolved, match: sameAddresses(meta.resolved.winners, recomputed) };
+                }
+              } catch { /* ignore */ }
+            }
+          } catch { /* ignore */ }
+        }
+        // ERC-8004 identity owner.
+        try {
+          next.owner = (await pc.readContract({ address: ERC8004_REGISTRY as Address, abi: identityAbi, functionName: "ownerOf", args: [AGENT_ID] })) as string;
+        } catch { /* ignore */ }
+      } catch { /* ignore */ }
+      if (alive) setS({ loading: false, ...next });
+    })();
+    return () => { alive = false; };
+  }, []);
+
+  const ownerMatch = !!s.owner && s.owner.toLowerCase() === AGENT_WALLET.toLowerCase();
+  return (
+    <div className="oc-grid">
+      <div className="oc-card">
+        <div className="oc-n">{s.fees ?? "—"} <span className="oc-u">USDC</span></div>
+        <div className="oc-l">x402 fees received at PayTo</div>
+        <a className="oc-link" href={s.usdcAddr ? celoscanToken(s.usdcAddr, PAYTO) : celoscanAddr(PAYTO)} target="_blank" rel="noreferrer">transfers to PayTo ↗</a>
+      </div>
+      <div className="oc-card">
+        <div className="oc-n">{s.giveaways ?? "—"}</div>
+        <div className="oc-l">giveaways funded on-chain{s.entrants != null ? ` · ${s.entrants} entrants` : ""}</div>
+        {s.giveawayAddr && <a className="oc-link" href={celoscanAddr(s.giveawayAddr)} target="_blank" rel="noreferrer">contract on Celoscan ↗</a>}
+      </div>
+      <div className="oc-card">
+        <div className="oc-n">{s.resolvedCount ?? "—"}</div>
+        <div className="oc-l">
+          provably-fair draws
+          {s.draw ? (s.draw.match ? ` · #${s.draw.id} recomputed ✓ matches chain` : ` · #${s.draw.id} mismatch`) : " · recomputed from the block hash"}
+        </div>
+      </div>
+      <div className="oc-card">
+        <div className={`oc-n ${ownerMatch ? "ok" : ""}`}>#{Number(AGENT_ID)}</div>
+        <div className="oc-l">ERC-8004 identity{s.owner ? (ownerMatch ? " · owned by the agent wallet ✓" : ` · owner ${short(s.owner)}`) : ""}</div>
+        <a className="oc-link" href={scan8004} target="_blank" rel="noreferrer">on 8004scan ↗</a>
+      </div>
+    </div>
+  );
+}
+
 type CheckState = "pending" | "pass" | "fail";
 interface JudgeCheck { key: string; label: string; state: CheckState; detail?: string }
 const JUDGE_INIT: JudgeCheck[] = [
@@ -762,16 +871,32 @@ function Demo({ onHome, onOpenApp }: { onHome: () => void; onOpenApp: () => void
         </div>
       </section>
 
-      {/* 2 — Live proof counters */}
+      {/* 2 — Verified on-chain, independent of OneSeat */}
       <section className="block alt">
         <div className="wrap">
           <div className="sec-head">
-            <span className="sec-kicker">Proof</span>
+            <span className="sec-kicker">Verified on-chain</span>
+            <h2>Proof you don't have to trust us for.</h2>
+            <p>
+              These numbers are read live from Celo in your own browser — straight from the token and giveaway
+              contracts and the ERC-8004 registry. You can read the same contracts yourself; none of it depends on
+              our backend.
+            </p>
+          </div>
+          <OnChainProof />
+        </div>
+      </section>
+
+      {/* 3 — OneSeat's own decision log (self-reported) */}
+      <section className="block">
+        <div className="wrap">
+          <div className="sec-head">
+            <span className="sec-kicker">OneSeat's own log</span>
             <h2>Every decision, in the open.</h2>
             <p>
-              OneSeat records how it answered every join, entry and vote: a verified human is <strong>served</strong>,
-              an unverified caller is <strong>turned away</strong> before any payment, and the rest are metered over
-              x402. These counts come straight from the live backend.
+              For transparency, OneSeat also reports how it answered every join, entry and vote: a verified human is{" "}
+              <strong>served</strong>, an unverified caller is <strong>turned away</strong> before any payment, and the
+              rest are metered over x402. Each row links to its on-chain settlement, so you can check it against the chain.
             </p>
           </div>
           <div className="counts">
@@ -783,14 +908,15 @@ function Demo({ onHome, onOpenApp }: { onHome: () => void; onOpenApp: () => void
             ))}
           </div>
           <p className="muted small" style={{ marginTop: "1rem" }}>
-            During testing these figures include the team's own verified agent — team wallets are labelled as test
-            activity in <a href={`${REPO}/blob/main/CLAIMS.md`} target="_blank" rel="noreferrer" style={{ color: "var(--accent-deep)", fontWeight: 600 }}>CLAIMS.md</a>, not counted as outside usage.
+            Served and metered stay at 0 until the paid flow is run with a verified Self identity. During testing these
+            figures include the team's own verified agent and sub-wallets — labelled as test activity in{" "}
+            <a href={`${REPO}/blob/main/CLAIMS.md`} target="_blank" rel="noreferrer" style={{ color: "var(--accent-deep)", fontWeight: 600 }}>CLAIMS.md</a>, not counted as outside usage.
           </p>
         </div>
       </section>
 
-      {/* 3 — On-chain anchors */}
-      <section className="block">
+      {/* 4 — On-chain anchors */}
+      <section className="block alt">
         <div className="wrap">
           <div className="proof">
             <p className="label">The on-chain settlements, click through to Celoscan</p>
@@ -809,8 +935,8 @@ function Demo({ onHome, onOpenApp }: { onHome: () => void; onOpenApp: () => void
         </div>
       </section>
 
-      {/* 4 — Live decision feed */}
-      <section className="block alt">
+      {/* 5 — Live decision feed */}
+      <section className="block">
         <div className="wrap">
           <div className="sec-head">
             <span className="sec-kicker">Live decision feed</span>

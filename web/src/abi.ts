@@ -19,8 +19,15 @@ export const pollAbi = parseAbi([
 export const erc20Abi = parseAbi([
   "function approve(address spender, uint256 amount) returns (bool)",
   "function allowance(address owner, address spender) view returns (uint256)",
+  "function balanceOf(address owner) view returns (uint256)",
   "function decimals() view returns (uint8)",
   "function symbol() view returns (string)",
+]);
+
+/** ERC-8004 identity registry reads (ERC-721-shaped) used by the open demo to verify agentId on-chain. */
+export const identityAbi = parseAbi([
+  "function ownerOf(uint256 id) view returns (address)",
+  "function tokenURI(uint256 id) view returns (string)",
 ]);
 
 export const Rule = { FirstN: 0, Random: 1, SplitEqually: 2 } as const;

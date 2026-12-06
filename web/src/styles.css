@@ -356,6 +356,18 @@ button:disabled { opacity: 0.45; cursor: not-allowed; transform: none; }
 .count-card.bad .count-n { color: var(--bad); }
 .count-l { color: var(--muted); font-size: 0.86rem; margin-top: 0.45rem; }
 
+/* On-chain (trustless) proof tiles */
+.oc-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1rem; }
+.oc-card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 1.2rem; box-shadow: var(--shadow); display: flex; flex-direction: column; gap: 0.3rem; }
+.oc-n { font-family: var(--display); font-size: clamp(1.5rem, 3vw, 2rem); font-weight: 600; line-height: 1.1; color: var(--ink); font-variant-numeric: tabular-nums; }
+.oc-n.ok { color: var(--ok); }
+.oc-u { font-family: var(--sans); font-size: 0.8rem; font-weight: 600; color: var(--muted); }
+.oc-l { color: var(--muted); font-size: 0.82rem; }
+.oc-link { margin-top: auto; padding-top: 0.5rem; font-size: 0.78rem; font-weight: 600; color: var(--accent-deep); font-family: var(--mono); }
+.oc-link:hover { text-decoration: underline; }
+@media (max-width: 880px) { .oc-grid { grid-template-columns: repeat(2, 1fr); } }
+@media (max-width: 560px) { .oc-grid { grid-template-columns: 1fr; } }
+
 /* Proof band head (label + link) */
 .proof-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1.1rem; flex-wrap: wrap; }
 .proof-head .label { margin: 0; }
