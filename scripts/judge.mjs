@@ -27,9 +27,15 @@ const TRANSFER = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523
 // USDC Transfer log (from the agent, to the PayTo, for the exact amount) — not just "a receipt exists".
 const REG_TX = "0xd76dd71f2dda6bb9f640c39957680ec35b482fb2aa18f5e2fe59e1b3f23e9db3";
 const SETTLEMENTS = [
-  { name: "x402 join settled: agent → PayTo, 0.10 USDC", tx: "0x4ee061c38c2398f7c027fc784e76afffc239cab3b8f32f4cd44c1608cf93ca62", amount: 0.1 },
-  { name: "x402 entry settled: agent → PayTo, 0.02 USDC", tx: "0x03009be39cb824755843e3ecb5140f2c6cd04945a6a68da40a44fe25f402945c", amount: 0.02 },
+  { name: "x402 join settled: agent → PayTo, 0.10 USDC", tx: "0x4ee061c38c2398f7c027fc784e76afffc239cab3b8f32f4cd44c1608cf93ca62", amount: 0.1, from: AGENT },
+  { name: "x402 entry settled: agent → PayTo, 0.02 USDC", tx: "0x03009be39cb824755843e3ecb5140f2c6cd04945a6a68da40a44fe25f402945c", amount: 0.02, from: AGENT },
+  { name: "x402 join settled by a second human (Self agentId 232) → PayTo, 0.10 USDC", tx: "0x1c412ef743f4125a668a0b6ba61b8c9a0502af894b769e2824b98a6830e86763", amount: 0.1, from: "0x0607ecdb3467757f2fe79bb9b9acc74b9b53a527" },
 ];
+
+// Self Agent ID: the team's agent (263) and the outside verified humans who took part (see CLAIMS.md).
+// Checked with Self's public API, the same lookup the track's judges use.
+const SELF_TEAM_AGENT = 263;
+const SELF_OUTSIDE_AGENTS = [232, 273, 278, 281, 287, 288];
 
 const results = [];
 function record(name, ok, detail) {
@@ -150,12 +156,39 @@ async function main() {
       const from = "0x" + log.topics[1].slice(26).toLowerCase();
       const to = "0x" + log.topics[2].slice(26).toLowerCase();
       const amount = Number(BigInt(log.data)) / 1e6;
-      if (from !== AGENT) throw new Error(`payer ${from} is not the agent wallet`);
+      if (from !== s.from) throw new Error(`payer ${from} is not ${s.from}`);
       if (to !== PAYTO) throw new Error(`recipient ${to} is not the PayTo`);
       if (Math.abs(amount - s.amount) > 1e-9) throw new Error(`amount ${amount} != ${s.amount}`);
-      return `agent → PayTo, ${amount} USDC verified`;
+      return `${from.slice(0, 6)}… → PayTo, ${amount} USDC verified`;
     });
   }
+
+  await check(`Self Agent ID ${SELF_TEAM_AGENT} is verified on mainnet (agent-api.self.xyz)`, async () => {
+    const r = await getJson(`https://agent-api.self.xyz/api/agent/info/42220/${SELF_TEAM_AGENT}`);
+    const j = r.json || {};
+    if (!j.isVerified || !j.hasHumanProof) throw new Error("not verified");
+    if ((j.agentAddress || "").toLowerCase() !== AGENT) throw new Error(`address ${j.agentAddress} is not the agent wallet`);
+    return `verified · ${j.strengthLabel} · ${j.agentAddress.slice(0, 6)}…`;
+  });
+
+  await check(`Outside participants are distinct passport-verified humans (Self agentIds ${SELF_OUTSIDE_AGENTS.join(", ")})`, async () => {
+    let ok = 0;
+    for (const id of SELF_OUTSIDE_AGENTS) {
+      const r = await getJson(`https://agent-api.self.xyz/api/agent/info/42220/${id}`);
+      if (r.json && r.json.isVerified && r.json.hasHumanProof) ok++;
+    }
+    if (ok !== SELF_OUTSIDE_AGENTS.length) throw new Error(`${ok}/${SELF_OUTSIDE_AGENTS.length} verified`);
+    // Distinct people: read each agent's human nullifier from the Self registry on Celo and require them
+    // all to differ from each other and from the team's agent.
+    const REGISTRY = "0xaC3DF9ABf80d0F5c020C06B04Cced27763355944";
+    const nullifiers = new Set();
+    for (const id of [SELF_TEAM_AGENT, ...SELF_OUTSIDE_AGENTS]) {
+      const data = "0x5b0ad7ca" + BigInt(id).toString(16).padStart(64, "0"); // getHumanNullifier(uint256)
+      nullifiers.add(await rpc("eth_call", [{ to: REGISTRY, data }, "latest"]));
+    }
+    if (nullifiers.size !== SELF_OUTSIDE_AGENTS.length + 1) throw new Error(`only ${nullifiers.size} distinct human nullifiers`);
+    return `${ok}/${SELF_OUTSIDE_AGENTS.length} verified · ${nullifiers.size} distinct human nullifiers (incl. the team's)`;
+  });
 
   const passed = results.filter((r) => r.ok).length;
   const total = results.length;
