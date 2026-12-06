@@ -231,12 +231,14 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the full design.
 - **No custody, no admin withdraw.** Giveaway funds are locked in the vault and can only leave to verified winners or back to the host. There is no admin withdraw path.
 - **Keys stay with users.** OneSeat never asks for a private key, seed phrase, card or password. On the website a person takes part for free; the paying party is the autonomous agent over x402.
 - **Sybil resistance** comes from Self's passport-backed nullifier, enforced one-seat-per-nullifier both on-chain and in the service layer.
+- **How the web path is gated.** A person signs in on the web with an **account key that is only ever issued to a Self-verified seat** (registration runs the full Self flow). So the Self gate decides who can have a seat; the per-request Self *signature* is enforced on the agent routes (`POST /api/join`, `/giveaways/:id/enter`, `/polls/:id/vote`), where the contracts also re-check the human on-chain. The free web path is a convenience layer over a seat that Self already approved.
+- **Self verifier configuration (deliberate, not weakening).** `self.ts` sets `sybilLimit(1000)` and `replayProtection(false)` on purpose: (1) the Self registry allows up to **10 agents per human**, and OneSeat's whole point is that *many agents behind one person collapse to one seat*, so a `sybilLimit(1)` would wrongly reject a person who runs more than one agent — we keep the limit high (so the nullifier is still populated) and enforce **one-seat-per-nullifier ourselves**, in the DB and on-chain. (2) The x402 flow re-sends the *same* signed request once (first call → 402, retried with the payment header), which the SDK's in-memory replay cache would reject; replay cannot grant anything extra here because every seat/entry/vote is **idempotent on the human nullifier** (on-chain and in the service layer), so that is our replay defense on these endpoints.
 - **Secrets** come from the environment; `.env` files are git-ignored and documented in `.env.example`. API keys never reach the frontend. See [docs/DEPLOY.md](docs/DEPLOY.md) and [docs/RUNBOOK.md](docs/RUNBOOK.md).
 - **Honest limits:** not independently audited — use small amounts. The draw uses a future block hash (not a VRF). Self mainnet verification needs a real passport scan, which limits how fast participants can be onboarded.
 
 ## Run it locally
 
-Requirements: Node 22+, pnpm 10 (`corepack enable`). No secrets are needed to run with the Self gate on and x402 in dev mode.
+Requirements: Node 22+, pnpm 10 (`corepack enable`). No secrets are needed for a local dev run: the Self gate stays on, and x402 runs as a **dev passthrough** (join/enter complete on the Self signature alone, no real payment). Writing to chain or taking **live x402 payments** needs the operator key and the x402 keys — see Deploy. The live mainnet deployment has `X402_API_KEY` and `X402_PAY_TO` set, so its paywall is real (verified by the settlement txs above).
 
 ```bash
 pnpm install
@@ -300,14 +302,15 @@ Chain `42220`. Explorer: [celoscan.io](https://celoscan.io).
 | x402 PayTo (seller) | `0x00d1E86040d88397F4eB187c38dC527F6659e486` |
 | USDC (fee token) | `0xcebA9300f2b948710d2653dD7B07f33A8B32118C` |
 
-**Live proofs:**
+**Live proofs** (verified on-chain — payer, recipient and amount, not just "a receipt exists"; `pnpm judge` re-checks these from a public RPC):
 
-| Proof | Transaction |
-| --- | --- |
-| ERC-8004 agent registered (agentId 10270) | [`0xd76dd71f2dda6bb9f640c39957680ec35b482fb2aa18f5e2fe59e1b3f23e9db3`](https://celoscan.io/tx/0xd76dd71f2dda6bb9f640c39957680ec35b482fb2aa18f5e2fe59e1b3f23e9db3) |
-| x402 join — 0.10 USDC → PayTo | [`0x4ee061c38c2398f7c027fc784e76afffc239cab3b8f32f4cd44c1608cf93ca62`](https://celoscan.io/tx/0x4ee061c38c2398f7c027fc784e76afffc239cab3b8f32f4cd44c1608cf93ca62) |
-| x402 entry — 0.02 USDC → PayTo | [`0x03009be39cb824755843e3ecb5140f2c6cd04945a6a68da40a44fe25f402945c`](https://celoscan.io/tx/0x03009be39cb824755843e3ecb5140f2c6cd04945a6a68da40a44fe25f402945c) |
-| Attribution tag on counted writes | `celo_f5886810da35` (ERC-8021, `@celo/attribution-tags`) |
+| Proof | Payer → recipient | Amount | Transaction |
+| --- | --- | --- | --- |
+| ERC-8004 agent registered (agentId 10270) | — | — | [`0xd76dd71f…f23e9db3`](https://celoscan.io/tx/0xd76dd71f2dda6bb9f640c39957680ec35b482fb2aa18f5e2fe59e1b3f23e9db3) |
+| x402 join settled | agent `0x8270…7F4e` → PayTo `0x00d1…e486` | **0.10 USDC** | [`0x4ee061c3…cf93ca62`](https://celoscan.io/tx/0x4ee061c38c2398f7c027fc784e76afffc239cab3b8f32f4cd44c1608cf93ca62) |
+| x402 entry settled | agent `0x8270…7F4e` → PayTo `0x00d1…e486` | **0.02 USDC** | [`0x03009be3…f402945c`](https://celoscan.io/tx/0x03009be39cb824755843e3ecb5140f2c6cd04945a6a68da40a44fe25f402945c) |
+
+Each x402 settlement moves USDC from the agent wallet to the PayTo and is **gasless for the agent** (the Celo facilitator relays an EIP-3009 `transferWithAuthorization`; the tx `from` is the relayer, the USDC `Transfer` is agent → PayTo). The **ERC-8021 attribution tag** `celo_f5886810da35` rides every transaction OneSeat *sends itself* (operator writes, payouts, and the host create-giveaway calldata); x402 fee settlements are not tagged (x402 has no tag field yet), which is why they are attributed by the **PayTo address** instead.
 
 ## Repository layout
 

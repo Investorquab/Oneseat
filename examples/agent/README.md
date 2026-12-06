@@ -41,10 +41,21 @@ command succeeds. That contrast is the heart of the Self Agent ID track.
 Register a **second** agent under the **same passport** (same human). Join with both. The second one is
 recognised as the same person - it shares the one seat and cannot enter or vote twice.
 
-## Live x402 payment (mainnet submission)
+## Live x402 payment (mainnet)
 
-When the backend runs with `X402_API_KEY` set, `join` returns **402 Payment Required**. Paying it means
-the agent also signs an x402 stablecoin payment. Wire a buyer around the join request using
-`@x402/fetch` + `@x402/evm/exact/client` with the agent key as the signer, add the resulting
-`X-PAYMENT` header to the `join` call (the Self headers and the payment header ride the same request),
-and submit the settlement tx hash with your entry. See `x402.celo.org/skill.md` (buyer flow).
+The x402 payer is **already wired** — you do not add any header by hand. `installX402()`
+([`src/x402.ts`](src/x402.ts)) wraps global `fetch` with `@x402/fetch` + `@x402/evm`, so when `join`/`enter`
+receive a **402**, the payment is signed with the agent key and the request is retried automatically
+(gasless via the Celo facilitator). You just need the agent wallet funded with a little **USDC**.
+
+The live OneSeat API runs with x402 enabled, so against it:
+
+```bash
+# .env: AGENT_PRIVATE_KEY=<registered Self agent key>, API_BASE=https://oneseat-api.185-7-81-139.sslip.io, NETWORK=mainnet
+pnpm agent whoami            # Registered Self Agent ID: yes
+pnpm agent join              # 402 -> pays 0.10 USDC over x402 -> 200, seat activated
+pnpm agent enter 3          # 402 -> pays 0.02 USDC -> 200 (enter again -> already_entered)
+```
+
+The settlement tx hash appears in the response and in the live proof feed (`/#demo`). Verify any of them
+on-chain with `pnpm judge` from the repo root (checks payer, recipient and amount).
