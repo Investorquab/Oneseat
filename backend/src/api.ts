@@ -174,7 +174,16 @@ export function createApp(opts: AppOptions = {}) {
     });
     next();
   };
-  app.post("/api/join", recordDecision("join"), logJoin, gate(), joinPaymentMiddleware(), (req: Request, res: Response) => {
+  // One seat per human, one charge per seat. A human who already holds a seat (from this agent or any other
+  // agent behind the same passport) gets that seat back BEFORE the x402 paywall, so they are never asked to
+  // pay again. Without this the paywall ran first and a second agent of the same person paid a second fee.
+  const seatAlreadyHeld = (req: Request, res: Response, next: NextFunction) => {
+    const nullifier = acting(req).nullifier;
+    const seat = service.seatOf(nullifier);
+    if (!seat) return next();
+    res.json({ ok: true, alreadyHadSeat: true, charged: false, seat });
+  };
+  app.post("/api/join", recordDecision("join"), logJoin, gate(), seatAlreadyHeld, joinPaymentMiddleware(), (req: Request, res: Response) => {
     const agent = acting(req);
     const { seat, alreadyHadSeat } = service.activateSeat(agent, settlementTx(res));
     // The exact x402 flow settles AFTER this handler, so the tx is not on the response yet; backfill the
@@ -208,7 +217,16 @@ export function createApp(opts: AppOptions = {}) {
   // unverified agent is turned away with 401 before any fee, and the fee settles only when the entry
   // succeeds (a failed entry returns >= 400 and the middleware cancels settlement). The account-key web
   // path above stays free.
-  app.post("/api/giveaways/:id/enter", gate(), entryPaymentMiddleware(), async (req, res) => {
+  // The per-person limit, shown before any payment: if this human already entered (from any of their
+  // agents), refuse with 409 before the paywall, so a second agent of the same person is not asked to pay.
+  const entryAlreadyUsed = (req: Request, res: Response, next: NextFunction) => {
+    const id = Number(req.params.id);
+    if (Number.isInteger(id) && service.hasEntered(id, acting(req).nullifier)) {
+      return res.status(409).json({ ok: false, reason: "already_entered", limit: "one entry per human" });
+    }
+    next();
+  };
+  app.post("/api/giveaways/:id/enter", gate(), entryAlreadyUsed, entryPaymentMiddleware(), async (req, res) => {
     const r = await service.enterGiveaway(Number(req.params.id), acting(req), { joinToken: joinTokenOf(req) });
     res.status(r.ok ? 200 : 400).json(r);
   });

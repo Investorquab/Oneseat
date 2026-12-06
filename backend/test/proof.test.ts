@@ -114,4 +114,21 @@ describe("replay / idempotency over HTTP (Self-signed)", () => {
     expect(db.seatCount()).toBe(before + 1); // exactly one new seat, never two
     expect(db.getSeat(NULL)).toBeTruthy();
   });
+
+  it("a second agent of the same person gets the same seat back, before the paywall, with no second charge", async () => {
+    // Same nullifier as above, so this human already holds a seat.
+    const r = await fetch(base + "/api/join", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
+    const j = (await r.json()) as { alreadyHadSeat: boolean; charged?: boolean; seat?: { nullifier: string } };
+    expect(r.status).toBe(200);
+    expect(j.alreadyHadSeat).toBe(true);
+    expect(j.charged).toBe(false); // answered before the x402 paywall: never a 402, never a settlement
+    expect(j.seat?.nullifier).toBe(NULL);
+  });
+
+  it("refuses a second entry by the same person with 409 before the paywall", async () => {
+    db.addTapEntry(77, NULL, "0x8270c894048426Bde44D902156aE5C0324AA7F4e");
+    const r = await fetch(base + "/api/giveaways/77/enter", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
+    expect(r.status).toBe(409);
+    expect(await r.json()).toMatchObject({ ok: false, reason: "already_entered", limit: "one entry per human" });
+  });
 });

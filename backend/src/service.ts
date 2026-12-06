@@ -34,6 +34,16 @@ export function hasSeat(nullifier: string): boolean {
   return db.hasSeat(nullifier);
 }
 
+/** The seat held by this human, if any (one per nullifier, shared by every agent the person runs). */
+export function seatOf(nullifier: string): db.Seat | undefined {
+  return db.getSeat(nullifier);
+}
+
+/** True if this human already entered this giveaway (one entry per person, across all their agents). */
+export function hasEntered(giveawayId: number, nullifier: string): boolean {
+  return db.entryOf(giveawayId, nullifier);
+}
+
 /** Backfill a seat's x402 join tx once settlement is known (the exact flow settles after the handler). */
 export function recordJoinTx(nullifier: string, tx: string): void {
   db.setSeatJoinTx(nullifier, tx);
