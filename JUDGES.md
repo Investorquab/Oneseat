@@ -38,6 +38,10 @@ It runs 13 checks against the live deployment using only public URLs, Self's pub
 | Two agents of one person share one limit | second join → same seat, `charged: false`; second entry → `409 already_entered`, both before the paywall ([`backend/test/proof.test.ts`](backend/test/proof.test.ts)) |
 | ERC-8004 identity | agentId **10270** (a different registry from Self's), [registration tx](https://celoscan.io/tx/0xd76dd71f2dda6bb9f640c39957680ec35b482fb2aa18f5e2fe59e1b3f23e9db3) |
 
+## The demo video, by requirement
+
+[2:36 on YouTube](https://youtu.be/QlH8AeTgm4k): the `401 → 402 → seat` flow at [0:46](https://youtu.be/QlH8AeTgm4k?t=46), the real product at [1:18](https://youtu.be/QlH8AeTgm4k?t=78), a real x402 settlement and ERC-8004 at [1:44](https://youtu.be/QlH8AeTgm4k?t=104). Full chapter table: [README](README.md#demo-video-chapter-by-chapter).
+
 ## Who has used it
 
 **Named host: [Mini Kitchen](https://x.com/minikitchen_)** (`@minikitchen_`), an NFT community, runs the private giveaway #4 "VIP community drop" (0.20 USDT, 3 winners, invite only, live now; created in [`0x33c2eb83…`](https://celoscan.io/tx/0x33c2eb836cfc3d7edfa153e60bdc8c28914fe08623c02bb83a21da45005b91df) from our operator wallet on their behalf). Details: [README](README.md#named-host-mini-kitchen).

@@ -12,7 +12,7 @@ Landing page: **https://one1seat.vercel.app**
 | Contracts | `OneSeatGiveaway` `0xB7b375668C93510E134cd3451bA5E8a4376e3A6a`, `OneSeatPoll` `0xDD392779083C8AEd7c2fb85EfaefA0D0a1161f69` |
 | Self Agent ID registry | `0xaC3DF9ABf80d0F5c020C06B04Cced27763355944` |
 | Libraries | `@selfxyz/agent-sdk` 0.3.x, `@x402/express` 2.33.x, `@celo/attribution-tags` 0.7.x, `viem` 2.58.x, `express` 5.1.x |
-| Automated tests | contracts 29 passing (Hardhat), backend 48 passing (Vitest), web production build, CI on every push |
+| Automated tests | contracts 29 passing (Hardhat), backend 49 passing (Vitest), web production build, CI on every push |
 | Live checks | `npm run judge`: 13/13 PASS against production |
 
 ## Summary
@@ -26,10 +26,11 @@ Landing page: **https://one1seat.vercel.app**
 | Web accounts | bad account key, key storage, registration flooding | Pass, one accepted risk | F-10: OneSeat holds encrypted agent keys |
 | Host endpoints | visibility and poll metadata without a valid host signature | Pass | live: refused |
 | Private giveaways | entry without the invite token | Pass | enforced in the service, not just hidden in the UI |
-| Proof record | leaks of nullifiers or personal data | Pass | feed shows only a truncated address or "unverified caller" |
+| Proof record | leaks of nullifiers or personal data; team activity passed off as outside use | Pass | feed shows only a truncated address or "unverified caller", and marks each row team or independent |
+| Dependencies | `pnpm audit --prod` | Pass after fix | F-13: one high advisory (`ws`), patched by an override |
 | Draws | host or operator choosing the winner | Pass, with a stated limit | F-11: future block hash, not a VRF |
 
-**12 findings: 9 fixed, 1 open (F-3, low), 2 accepted risks (F-10, F-11).** The worst possible impact of anything still open: an operator-side retry when two giveaways are created back to back. No path we found lets an unverified agent be served, lets one person hold two seats or two entries, or moves a prize anywhere except to a verified winner or back to the host.
+**13 findings: 10 fixed, 1 open (F-3, low), 2 accepted risks (F-10, F-11).** The worst possible impact of anything still open: an operator-side retry when two giveaways are created back to back. No path we found lets an unverified agent be served, lets one person hold two seats or two entries, or moves a prize anywhere except to a verified winner or back to the host.
 
 ## Threat model
 
@@ -86,7 +87,7 @@ The attacker: anyone on the internet who can send HTTP requests to the API and t
 
 ## Proof record and privacy
 
-- `GET /api/proof` shows only a truncated agent address or "unverified caller", never a nullifier. Test: "exposes totals and a privacy-safe feed (no raw nullifier)". Checked live on 2026-12-07.
+- `GET /api/proof` shows only a truncated agent address or "unverified caller", never a nullifier. It also splits served humans and x402 payments into **team** and **independent**, by human nullifier: anyone who has ever acted through a team wallet (`TEAM_ADDRESSES`, always including `0x8270…7F4e`) counts as team, so a teammate's second agent cannot be passed off as an outside user. Test: "counts a teammate's second agent as team, and anyone else as independent". Test: "exposes totals and a privacy-safe feed (no raw nullifier)". Checked live on 2026-12-07.
 - OneSeat never receives passport data, only the nullifier, the agent address and the agent id from Self.
 
 ## Findings
@@ -105,6 +106,7 @@ The attacker: anyone on the internet who can send HTTP requests to the API and t
 | F-10 | Accepted risk | OneSeat holds each web account's Self agent key (encrypted, AES-256-GCM under `ACCOUNT_ENC_KEY`). Someone with the server and that key could act as those agents and move prizes that have not been swept yet. | Disclosed in the README. Keys never leave the server or appear in logs. People can set a payout address so won prizes are swept to their own wallet. Autonomous agents keep their own keys. |
 | F-11 | Accepted risk | Draws use a future block hash, not a VRF. A block producer could influence one hash. | Stated in the README. Fine for community-scale prizes, not for high-value lotteries. |
 | F-12 | Low | The docs and landing terminal called the ERC-8004 id (10270) a "Self Agent ID". The Self agentId is 263. A reviewer checking Self's API with 10270 would find the wrong record. | Fixed in `web/src/App.tsx` (`b1eac4d`) and the docs (`47e7ed0`); `npm run judge` now checks Self agentId 263 (`524fd9f`). |
+| F-13 | Low | `pnpm audit --prod` reported one high advisory: `ws` below 8.23.0 (memory exhaustion via unbounded pong, GHSA-37g9-w4hg-h9qr), pulled in through `viem > isows`. The backend talks to Celo over HTTP, not websockets, so it was not reachable in practice. | `overrides` in `pnpm-workspace.yaml` forces `ws >= 8.23.0`; `pnpm audit --prod` now reports no known vulnerabilities. |
 
 ## Limitations
 

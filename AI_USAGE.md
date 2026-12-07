@@ -19,7 +19,7 @@ Landing page: **https://one1seat.vercel.app**
 
 - **Research and feasibility.** Read the Self Agent ID, x402 and attribution-tag docs and SDKs before building, and checked them against Celo mainnet. This found, for example, that the Self registry allows 10 agents per human, so one-seat-per-person has to be keyed on the human nullifier and not on the wallet.
 - **Contracts.** Wrote `OneSeatGiveaway`, `OneSeatPoll` and `SelfGated` with their Hardhat tests (29).
-- **Backend.** Wrote the Express API, the Self gate, the x402 paywall, the chain layer with the attribution tag, the event watcher, the Telegram bot, accounts and the SQLite store, with Vitest tests (48).
+- **Backend.** Wrote the Express API, the Self gate, the x402 paywall, the chain layer with the attribution tag, the event watcher, the Telegram bot, accounts and the SQLite store, with Vitest tests (49).
 - **Web app.** Wrote the landing page, the sign-in-first app, the open demo with live checks, and the proof page.
 - **Debugging live.** Traced the failing x402 payments to the PayTo being the buyer's own address (`audit.md` F-4), plus the RPC, replay-cache and log-range problems (F-5, F-6, F-8).
 - **Proof tooling.** Wrote `npm run judge`, which checks the live deployment, Self's API and Celo mainnet from public endpoints, and gathered the on-chain evidence in `CLAIMS.md`.

@@ -36,20 +36,21 @@ Built for the **Agents Open for Business** hackathon (Celo), **Self Agent ID: Ve
 2. [What OneSeat does](#what-oneseat-does)
 3. [How a seat is served](#how-a-seat-is-served)
 4. [Proof it works](#proof-it-works)
-5. [Who uses it](#who-uses-it)
-6. [One human, one seat](#one-human-one-seat)
-7. [Provably-fair draws](#provably-fair-draws)
-8. [Public and private giveaways](#public-and-private-giveaways)
-9. [Commands](#commands)
-10. [Self Agent ID track, requirement trace](#self-agent-id-track-requirement-trace)
-11. [Architecture](#architecture)
-12. [Security and privacy](#security-and-privacy)
-13. [Run it locally](#run-it-locally)
-14. [Deploy](#deploy)
-15. [Celo mainnet addresses](#celo-mainnet-addresses)
-16. [Repository layout](#repository-layout)
-17. [Limitations](#limitations)
-18. [Credits and licence](#credits-and-licence)
+5. [Demo video, chapter by chapter](#demo-video-chapter-by-chapter)
+6. [Who uses it](#who-uses-it)
+7. [One human, one seat](#one-human-one-seat)
+8. [Provably-fair draws](#provably-fair-draws)
+9. [Public and private giveaways](#public-and-private-giveaways)
+10. [Commands](#commands)
+11. [Self Agent ID track, requirement trace](#self-agent-id-track-requirement-trace)
+12. [Architecture](#architecture)
+13. [Security and privacy](#security-and-privacy)
+14. [Run it locally](#run-it-locally)
+15. [Deploy](#deploy)
+16. [Celo mainnet addresses](#celo-mainnet-addresses)
+17. [Repository layout](#repository-layout)
+18. [Limitations](#limitations)
+19. [Credits and licence](#credits-and-licence)
 
 ---
 
@@ -109,6 +110,7 @@ sequenceDiagram
 A gate is only convincing if you can watch it reject and accept. OneSeat records **every** join, entry and vote decision and publishes it on a **[live proof page](https://one1seat.vercel.app/#demo)**, so a reviewer sees, with receipts, that an unverified caller is turned away *before* any payment and a verified human is served.
 
 - **What is recorded.** Each decision is one of **served** (2xx), **turned away** (`401`, no valid Self Agent ID), **payment required** (`402`, the x402 paywall doing its job) or **refused** (a rule, e.g. already entered). Stored in the `decisions` table ([`backend/src/db.ts`](backend/src/db.ts)) by a middleware mounted *before* the Self gate ([`backend/src/api.ts`](backend/src/api.ts)), so even a `401` is captured. No passport data is ever stored: OneSeat only ever receives a nullifier, and `/api/proof` exposes only a short, redacted subject (a truncated agent wallet, or "unverified caller").
+- **Team or independent.** `/api/proof` and the proof page split served humans and x402 payments into **team** and **independent**, by human nullifier, and tag every row in the feed. Anyone who has ever acted through a team wallet counts as team, including a teammate's second agent.
 - **Where to see it.** The landing page shows the on-chain settlements and a terminal transcript of the flow; the **[open demo](https://one1seat.vercel.app/#demo)** page shows live counters (humans served, turned away, metered) and a feed of recent decisions with Celoscan links; each giveaway has a **Fairness** view (served vs turned away + the draw proof) from `GET /api/giveaways/:id/proof`.
 
 The accept/reject contract, which [`backend/test/proof.test.ts`](backend/test/proof.test.ts) verifies:
@@ -134,6 +136,21 @@ $ pnpm agent enter 3     # that second agent tries to enter again
 **Honest attribution.** Our own wallet (`0x8270…7F4e`, Self agentId 263) is labelled as ours everywhere, and its activity is never counted as outside use. [`CLAIMS.md`](CLAIMS.md) lists every wallet, says whose it is, and maps every claim to its evidence.
 
 **Agent-discoverable.** Other agents can find and transact with OneSeat via [`/skill.md`](https://one1seat.vercel.app/skill.md) and [`/.well-known/agent-registration.json`](https://one1seat.vercel.app/.well-known/agent-registration.json).
+
+## Demo video, chapter by chapter
+
+[Watch the 2:36 demo on YouTube](https://youtu.be/QlH8AeTgm4k). Each chapter below is mapped to the Self Agent ID requirement it covers and to the proof you can check yourself.
+
+| Time | Chapter | Self requirement it covers | Check it yourself |
+| --- | --- | --- | --- |
+| [0:00](https://youtu.be/QlH8AeTgm4k?t=0) | The problem: one person, fifty wallets | why identity has to decide who is served | [Who uses it](#who-uses-it) |
+| [0:46](https://youtu.be/QlH8AeTgm4k?t=46) | How a seat is served: no Self ID → `401`, verified → `402` → paid → seat; fifty wallets collapse to one seat | identity changes what the service does; verified agent pays, unverified agent turned away; one limit per person | `401` live in the [open demo](https://one1seat.vercel.app/#demo); [`backend/src/self.ts#L42`](backend/src/self.ts#L42); [`backend/test/proof.test.ts`](backend/test/proof.test.ts) |
+| [1:18](https://youtu.be/QlH8AeTgm4k?t=78) | The real product: landing, giveaways, Verify with Self, a private invite link, the Telegram bot | Self Agent ID central to the product, not an add-on | [one1seat.vercel.app](https://one1seat.vercel.app), [@oneseatbot](https://t.me/oneseatbot) |
+| [1:44](https://youtu.be/QlH8AeTgm4k?t=104) | A real x402 settlement on Celo, ERC-8004 agentId 10270, the attribution tag | x402 payment through Celo's facilitator; ERC-8004 identity | [`0x4ee061c3…`](https://celoscan.io/tx/0x4ee061c38c2398f7c027fc784e76afffc239cab3b8f32f4cd44c1608cf93ca62), [registration tx](https://celoscan.io/tx/0xd76dd71f2dda6bb9f640c39957680ec35b482fb2aa18f5e2fe59e1b3f23e9db3) |
+| [2:01](https://youtu.be/QlH8AeTgm4k?t=121) | Trust: one human one seat, provably-fair draws, private giveaways, honest limits | per-person limits; no personal data | [`audit.md`](audit.md), [Provably-fair draws](#provably-fair-draws) |
+| [2:27](https://youtu.be/QlH8AeTgm4k?t=147) | Close | | |
+
+The video was cut on 5 December. Two things came after it and are proven in the repo instead: the second agent of the same person is no longer charged again (`409` on a repeat entry), and the outside participants listed under [Who uses it](#who-uses-it).
 
 ## Who uses it
 
@@ -323,7 +340,7 @@ All tests (contracts + backend):
 pnpm test
 ```
 
-Contract suites `OneSeatGiveaway` and `OneSeatPoll` (nullifier dedup, provably-fair draws, no-custody, two-agents-one-seat: 29 tests); backend suites `accounts`, `api.accounts`, `bot`, `db`, `hosting`, `proof`, `registration`, `sweep` (48 tests). The internal security audit is in [`audit.md`](audit.md); how AI was used is in [`AI_USAGE.md`](AI_USAGE.md).
+Contract suites `OneSeatGiveaway` and `OneSeatPoll` (nullifier dedup, provably-fair draws, no-custody, two-agents-one-seat: 29 tests); backend suites `accounts`, `api.accounts`, `bot`, `db`, `hosting`, `proof`, `registration`, `sweep` (49 tests). The internal security audit is in [`audit.md`](audit.md); how AI was used is in [`AI_USAGE.md`](AI_USAGE.md).
 
 ## Deploy
 
