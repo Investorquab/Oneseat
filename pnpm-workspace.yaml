@@ -4,9 +4,20 @@ packages:
   - "web"
   - "examples/*"
 
+# pnpm 11 reads allowBuilds; pnpm 10 reads onlyBuiltDependencies below. Both list the same native modules.
+allowBuilds:
+  better-sqlite3: true
+  esbuild: true
+  keccak: true
+  secp256k1: true
+
 # Native modules that are allowed to run their install build scripts (pnpm 10+/11+ location).
 onlyBuiltDependencies:
   - better-sqlite3
   - esbuild
   - keccak
   - secp256k1
+
+# Security: force a patched ws (GHSA-37g9-w4hg-h9qr) for the copy pulled in through viem > isows.
+overrides:
+  "ws@>=8.0.0 <8.23.0": ">=8.23.0"
