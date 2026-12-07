@@ -39,6 +39,29 @@ describe("decisions (db)", () => {
   });
 });
 
+describe("team vs independent split", () => {
+  it("counts a teammate's second agent as team, and anyone else as independent", () => {
+    const TEAM = "0x8270c894048426Bde44D902156aE5C0324AA7F4e";
+    // The teammate acts through the team wallet once, then through a second agent (same nullifier).
+    db.recordDecision({ action: "join", outcome: "served", status: 200, channel: "agent", nullifier: "t1", address: TEAM, tx: "0xa" });
+    db.recordDecision({ action: "enter", itemId: 5, outcome: "served", status: 200, channel: "agent", nullifier: "t1", address: "0x1111111111111111111111111111111111111111" });
+    // An outside person, paying once over x402 and entering once for free.
+    db.recordDecision({ action: "join", outcome: "served", status: 200, channel: "agent", nullifier: "o1", address: "0x2222222222222222222222222222222222222222", tx: "0xb" });
+    db.recordDecision({ action: "enter", itemId: 5, outcome: "served", status: 200, channel: "web", nullifier: "o1", address: "0x2222222222222222222222222222222222222222" });
+    const s = db.teamSplit([TEAM]);
+    expect(s.teamNullifiers.has("t1")).toBe(true);
+    expect(s.teamNullifiers.has("o1")).toBe(false);
+    expect(s.humans.team).toBeGreaterThanOrEqual(1);
+    expect(s.humans.independent).toBeGreaterThanOrEqual(1);
+    expect(s.x402Payments.independent).toBeGreaterThanOrEqual(1);
+    // The public feed marks team rows and never exposes the nullifier.
+    const p = service.proof();
+    expect(p.split.humans.team).toBe(s.humans.team);
+    const outside = p.recent.find((d) => d.subject === "0x2222…2222");
+    expect(outside?.team).toBe(false);
+  });
+});
+
 describe("proof (service)", () => {
   it("exposes totals and a privacy-safe feed (no raw nullifier)", () => {
     const p = service.proof();

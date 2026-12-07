@@ -332,8 +332,9 @@ export function logDecision(d: db.DecisionInput): void {
 const shortAddr = (a: string) => (a.length > 12 ? `${a.slice(0, 6)}…${a.slice(-4)}` : a);
 
 /** A privacy-safe view of one decision for the public proof feed (no passport data, no raw nullifier). */
-function publicDecision(r: db.DecisionRow) {
+function publicDecision(r: db.DecisionRow, teamNullifiers: Set<string> = new Set()) {
   return {
+    team: r.nullifier != null && teamNullifiers.has(r.nullifier),
     action: r.action,
     itemId: r.item_id,
     outcome: r.outcome,
@@ -349,8 +350,12 @@ function publicDecision(r: db.DecisionRow) {
 /** Headline counts + a recent feed of accept/reject decisions for the /proof page. */
 export function proof() {
   const c = db.decisionCounts();
+  const split = db.teamSplit(config.teamAddresses);
   return {
     network: config.network,
+    // Served humans and x402 payments, split into the team's own and independent people (by human
+    // nullifier, so a teammate's second agent still counts as team).
+    split: { humans: split.humans, x402Payments: split.x402Payments },
     totals: {
       humansServed: c.humansServed,
       seats: db.seatCount(),
@@ -360,7 +365,7 @@ export function proof() {
       refused: c.refused,
       total: c.total,
     },
-    recent: db.recentDecisions(40).map(publicDecision),
+    recent: db.recentDecisions(40).map((r) => publicDecision(r, split.teamNullifiers)),
   };
 }
 
@@ -382,7 +387,7 @@ export async function giveawayProof(id: number) {
     entrantCount: g.entrantCount,
     resolved: g.resolved,
     tally,
-    recent: rows.slice(0, 20).map(publicDecision),
+    recent: rows.slice(0, 20).map((r) => publicDecision(r, db.teamSplit(config.teamAddresses).teamNullifiers)),
   };
 }
 

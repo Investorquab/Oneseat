@@ -122,6 +122,15 @@ export const config = {
   // x402 join / activation.
   x402ApiKey: opt("X402_API_KEY"), // seller key from x402.celo.org; unset => dev mode
   x402PayTo: (opt("X402_PAY_TO") as `0x${string}`) || undefined, // seller wallet that receives joins
+  // The team's own agent wallets. Any human seen acting through one of these is counted as TEAM on the
+  // public proof page, never as independent use (the operator / test agent is always included).
+  teamAddresses: Array.from(
+    new Set(
+      ["0x8270c894048426Bde44D902156aE5C0324AA7F4e", ...(opt("TEAM_ADDRESSES") ?? "").split(",")]
+        .map((a) => a.trim().toLowerCase())
+        .filter((a) => /^0x[0-9a-f]{40}$/.test(a))
+    )
+  ),
   joinPrice: opt("JOIN_PRICE") || "100000", // base units; 100000 = 0.10 USDC (6 decimals)
   // Per-entry x402 fee: a verified agent pays this to enter a giveaway (the metered core action).
   // Settled only on a successful entry; a failed entry (already entered, closed) is never charged.

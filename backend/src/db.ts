@@ -636,6 +636,39 @@ export interface DecisionCounts {
   total: number;
   humansServed: number;
 }
+const _identities = db.prepare(
+  "SELECT DISTINCT nullifier, LOWER(address) AS address FROM decisions WHERE nullifier IS NOT NULL AND address IS NOT NULL"
+);
+const _servedHumans = db.prepare(
+  "SELECT nullifier, SUM(CASE WHEN tx IS NOT NULL THEN 1 ELSE 0 END) AS paid FROM decisions WHERE outcome = 'served' AND nullifier IS NOT NULL GROUP BY nullifier"
+);
+
+export interface TeamSplit {
+  /** Nullifiers of humans seen acting through a team wallet. */
+  teamNullifiers: Set<string>;
+  humans: { team: number; independent: number };
+  x402Payments: { team: number; independent: number };
+}
+
+/**
+ * Split served humans and x402 payments into TEAM and INDEPENDENT. A human is team if any of their agents
+ * ever acted through a team wallet, so a teammate's second agent is still counted as team.
+ */
+export function teamSplit(teamAddresses: string[]): TeamSplit {
+  const team = new Set(teamAddresses.map((a) => a.toLowerCase()));
+  const teamNullifiers = new Set<string>();
+  for (const r of _identities.all() as { nullifier: string; address: string }[]) {
+    if (team.has(r.address)) teamNullifiers.add(r.nullifier);
+  }
+  const out: TeamSplit = { teamNullifiers, humans: { team: 0, independent: 0 }, x402Payments: { team: 0, independent: 0 } };
+  for (const r of _servedHumans.all() as { nullifier: string; paid: number }[]) {
+    const k = teamNullifiers.has(r.nullifier) ? "team" : "independent";
+    out.humans[k]++;
+    out.x402Payments[k] += r.paid;
+  }
+  return out;
+}
+
 export function decisionCounts(): DecisionCounts {
   const rows = _decisionCounts.all() as { outcome: Outcome; c: number }[];
   const by = Object.fromEntries(rows.map((r) => [r.outcome, r.c])) as Record<Outcome, number>;
