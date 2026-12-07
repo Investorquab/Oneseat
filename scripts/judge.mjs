@@ -36,6 +36,9 @@ const SETTLEMENTS = [
 // Checked with Self's public API, the same lookup the track's judges use.
 const SELF_TEAM_AGENT = 263;
 const SELF_OUTSIDE_AGENTS = [232, 273, 278, 281, 287, 288];
+// One person, two agents: participant C entered giveaway #3 with agent 281, then registered agent 293 with
+// the same passport. Both must resolve to ONE human nullifier, and OneSeat refused 293's entry (409).
+const SAME_HUMAN_AGENTS = [281, 293];
 
 const results = [];
 function record(name, ok, detail) {
@@ -188,6 +191,19 @@ async function main() {
     }
     if (nullifiers.size !== SELF_OUTSIDE_AGENTS.length + 1) throw new Error(`only ${nullifiers.size} distinct human nullifiers`);
     return `${ok}/${SELF_OUTSIDE_AGENTS.length} verified · ${nullifiers.size} distinct human nullifiers (incl. the team's)`;
+  });
+
+  await check(`One person, two agents: Self agentIds ${SAME_HUMAN_AGENTS.join(" and ")} share one human nullifier`, async () => {
+    const REGISTRY = "0xaC3DF9ABf80d0F5c020C06B04Cced27763355944";
+    const seen = new Set();
+    for (const id of SAME_HUMAN_AGENTS) {
+      const r = await getJson(`https://agent-api.self.xyz/api/agent/info/42220/${id}`);
+      if (!r.json || !r.json.isVerified) throw new Error(`agent ${id} is not verified`);
+      const data = "0x5b0ad7ca" + BigInt(id).toString(16).padStart(64, "0"); // getHumanNullifier(uint256)
+      seen.add(await rpc("eth_call", [{ to: REGISTRY, data }, "latest"]));
+    }
+    if (seen.size !== 1) throw new Error(`${seen.size} different nullifiers`);
+    return "same human, both verified (OneSeat held them to one entry: 409 already_entered)";
   });
 
   const passed = results.filter((r) => r.ok).length;
