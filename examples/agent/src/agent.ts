@@ -68,7 +68,10 @@ async function main() {
     case "join": {
       console.log("Joining OneSeat (activating your seat). If the backend is live, the x402 fee is paid automatically.");
       const res = await agent.fetch(`${API}/api/join`, { method: "POST", body: JSON.stringify({}) });
-      const { status } = await show(res);
+      const { status, body } = await show(res);
+      const b = body as { alreadyHadSeat?: boolean; charged?: boolean };
+      if (status === 200 && b?.alreadyHadSeat && b?.charged === false)
+        console.log("  Same human, same seat: answered before the paywall, so this agent was not charged again.");
       if (status === 401) console.log("  401: this agent has no valid Self Agent ID. That is the rejection demo.");
       if (status === 402) console.log("  402: payment could not complete. Check the agent wallet holds USDC and a little CELO for the x402 flow.");
       break;
@@ -77,7 +80,8 @@ async function main() {
       const id = Number(args[0]);
       if (!Number.isInteger(id)) return console.error("usage: enter <giveawayId>");
       console.log(`Entering giveaway #${id}…`);
-      await show(await agent.fetch(`${API}/api/giveaways/${id}/enter`, { method: "POST", body: JSON.stringify({}) }));
+      const { status } = await show(await agent.fetch(`${API}/api/giveaways/${id}/enter`, { method: "POST", body: JSON.stringify({}) }));
+      if (status === 409) console.log("  409: this human already entered (from another agent). One entry per human, refused before any payment.");
       break;
     }
     case "vote": {
