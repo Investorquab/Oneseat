@@ -138,6 +138,8 @@ export const config = {
 
   // Telegram bot (optional; unset => bot disabled).
   telegramBotToken: opt("TELEGRAM_BOT_TOKEN"),
+  // The bot's public username (without @), used to build one-tap t.me links from the web app.
+  telegramBotUsername: (opt("TELEGRAM_BOT_USERNAME") || "oneseatbot").replace(/^@/, ""),
   // Telegram user ids allowed to create operator-funded giveaways/polls from the bot.
   adminTelegramIds: (opt("ADMIN_TELEGRAM_IDS") || "")
     .split(",")

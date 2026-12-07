@@ -6,6 +6,7 @@ import * as service from "./service.js";
 import {
   accountsEnabled,
   accountOf,
+  createTelegramLinkCode,
   hasAccountKey,
   publicProfile,
   requireAccount,
@@ -315,6 +316,14 @@ export function createApp(opts: AppOptions = {}) {
   app.post("/api/account/login", requireAccount(), (req, res) => {
     res.header("Cache-Control", "no-store");
     res.json({ ok: true, account: publicProfile(accountOf(req)) });
+  });
+
+  // One-tap Telegram linking: a short-lived, single-use code inside a t.me deep link. The account key
+  // itself never goes into a Telegram link.
+  app.post("/api/account/telegram-link", requireAccount(), (req, res) => {
+    const { code, expiresAt } = createTelegramLinkCode(accountOf(req).nullifier);
+    res.header("Cache-Control", "no-store");
+    res.json({ ok: true, url: `https://t.me/${config.telegramBotUsername}?start=link_${code}`, expiresAt });
   });
 
   app.post("/api/account/payout", requireAccount(), (req, res) => {

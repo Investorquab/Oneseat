@@ -197,6 +197,34 @@ export function linkTelegramAccount(tgId: string | number, accountKey: string): 
   return a;
 }
 
+// ---- One-tap Telegram linking --------------------------------------------------------------------
+// The web app asks for a short-lived, single-use code and opens t.me/<bot>?start=link_<code>. The bot
+// consumes the code and links that Telegram user to the account, so nobody has to paste their account key
+// into Telegram. Codes live in memory only (a restart simply invalidates outstanding codes).
+
+export const TELEGRAM_LINK_TTL_MS = 10 * 60 * 1000;
+const linkCodes = new Map<string, { nullifier: string; expiresAt: number }>();
+
+/** Create a one-time code for this account. Telegram start payloads allow [A-Za-z0-9_-], up to 64 chars. */
+export function createTelegramLinkCode(nullifier: string, now = Date.now()): { code: string; expiresAt: number } {
+  for (const [c, v] of linkCodes) if (v.expiresAt <= now) linkCodes.delete(c);
+  const code = randomBytes(18).toString("base64url"); // 24 chars, unguessable
+  const expiresAt = now + TELEGRAM_LINK_TTL_MS;
+  linkCodes.set(code, { nullifier, expiresAt });
+  return { code, expiresAt };
+}
+
+/** Consume a code (single use) and link the Telegram user. Undefined if unknown, used or expired. */
+export function linkTelegramWithCode(tgId: string | number, code: string, now = Date.now()): Account | undefined {
+  const entry = linkCodes.get(code);
+  linkCodes.delete(code);
+  if (!entry || entry.expiresAt <= now) return undefined;
+  const a = getAccountByNullifier(entry.nullifier);
+  if (!a) return undefined;
+  db.linkTelegram(String(tgId), a.nullifier);
+  return a;
+}
+
 export function accountForTelegram(tgId: string | number): Account | undefined {
   const n = db.nullifierForTelegram(String(tgId));
   return n ? getAccountByNullifier(n) : undefined;

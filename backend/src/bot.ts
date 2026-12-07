@@ -4,7 +4,7 @@ import { config } from "./config.js";
 import * as service from "./service.js";
 import * as db from "./db.js";
 import * as chain from "./chain.js";
-import { accountForTelegram, accountsEnabled, linkTelegramAccount, looksLikeAccountKey, type Account } from "./accounts.js";
+import { accountForTelegram, accountsEnabled, linkTelegramAccount, linkTelegramWithCode, looksLikeAccountKey, type Account } from "./accounts.js";
 import type { Notifier } from "./events.js";
 import { durationToBlocks, esc, kv, parseDuration, parsePollArgs, parseRule, reasonText, short } from "./bot-helpers.js";
 
@@ -79,6 +79,25 @@ export function createBot(): { bot: Bot; notifier: Notifier } | undefined {
   // ---- onboarding --------------------------------------------------------------------------------
 
   bot.command("start", async (ctx) => {
+    // One-tap linking from the web app: t.me/<bot>?start=link_<code> arrives here as "/start link_<code>".
+    const payload = (ctx.match?.toString() ?? "").trim();
+    if (payload.startsWith("link_") && ctx.chat?.type === "private") {
+      if (!accountsEnabled()) return void ctx.reply("Accounts are not enabled on this OneSeat server yet.");
+      const a = linkTelegramWithCode(ctx.from!.id, payload.slice(5));
+      if (!a) {
+        return void ctx.reply(
+          "That link has expired or was already used. Open your profile on the web app and tap Link Telegram again.",
+        );
+      }
+      return void ctx.reply(
+        `Linked. This Telegram now uses your OneSeat seat (agent <code>${esc(a.agentAddress)}</code>).\n\n` +
+          "You can now tap <b>Enter</b> on any group giveaway or vote in any poll, with no extra step.\n\n" +
+          (a.payoutAddress
+            ? `Prizes go to your payout address <code>${esc(a.payoutAddress)}</code>.`
+            : "Set a payout address on the web app so any prize you win is sent to your own wallet."),
+        { parse_mode: "HTML" },
+      );
+    }
     const a = ctx.chat?.type === "private" ? linked(ctx.from?.id) : undefined;
     const url = verifyUrl();
     const web = config.webUrl;
@@ -94,7 +113,7 @@ export function createBot(): { bot: Bot; notifier: Notifier } | undefined {
       intro +
         "<b>Join in three steps</b>\n" +
         `1. Verify once on the web with Self - one passport scan, no wallet: ${esc(url)}\n` +
-        "2. DM me <code>/link &lt;account key&gt;</code>\n" +
+        "2. On your profile in the web app, tap <b>Link Telegram</b>. It opens this chat already linked. (Or DM me <code>/link &lt;account key&gt;</code>.)\n" +
         "3. Tap <b>Enter</b> on any giveaway, or vote in any poll.\n\n" +
         "<b>Finding giveaways.</b> Public ones appear here in your groups and on the web app. Private ones open only from an <b>invite link</b> the host shares with their community - no link, no entry.\n\n" +
         "<b>Hosting (group admins).</b> Add me to your group as an admin, then <code>/giveaway</code> or <code>/poll</code>. Choose public (also listed on the web) or private (invite-link only, members at creation).\n\n" +
@@ -110,7 +129,7 @@ export function createBot(): { bot: Bot; notifier: Notifier } | undefined {
 
   bot.command("help", (ctx) =>
     ctx.reply(
-      "<b>Take part</b>: verify once on the web with Self, then <code>/link &lt;account key&gt;</code> in a DM. Tap Enter or a poll option in any group.\n\n" +
+      "<b>Take part</b>: verify once on the web with Self, then tap <b>Link Telegram</b> on your profile (or DM me <code>/link &lt;account key&gt;</code>). Tap Enter or a poll option in any group.\n\n" +
         "<b>Host (group admins)</b>:\n" +
         "<code>/giveaway amount=0.5 winners=1 rule=random duration=60m</code> - I DM you the transactions to fund it from your own wallet; once funded I post it here.\n" +
         "<code>/poll Question? | Option A | Option B | dur=1h</code>\n\n" +

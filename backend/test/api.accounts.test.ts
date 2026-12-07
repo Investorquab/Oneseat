@@ -103,3 +103,27 @@ describe("account HTTP API", () => {
     expect((await post(`/api/giveaways/${ABSENT}/enter`, {})).status).toBe(401);
   });
 });
+
+describe("one-tap Telegram linking", () => {
+  it("issues a single-use t.me link code to an authenticated account, never the key", async () => {
+    const r = await post("/api/account/telegram-link", {}, { "x-oneseat-account-key": accountKey });
+    expect(r.status).toBe(200);
+    expect(r.json.url).toMatch(/^https:\/\/t\.me\/[A-Za-z0-9_]+\?start=link_[A-Za-z0-9_-]{24}$/);
+    expect(r.json.url).not.toContain(accountKey);
+    const code = String(r.json.url).split("link_")[1]!;
+    const linked = accounts.linkTelegramWithCode(424242, code);
+    expect(linked?.nullifier).toBe("777");
+    expect(accounts.accountForTelegram(424242)?.nullifier).toBe("777");
+    expect(accounts.linkTelegramWithCode(515151, code)).toBeUndefined(); // single use
+  });
+
+  it("refuses without an account key", async () => {
+    expect((await post("/api/account/telegram-link", {})).status).toBe(401);
+  });
+
+  it("expires codes after ten minutes and ignores unknown codes", () => {
+    const { code } = accounts.createTelegramLinkCode("777", 1_000);
+    expect(accounts.linkTelegramWithCode(616161, code, 1_000 + accounts.TELEGRAM_LINK_TTL_MS)).toBeUndefined();
+    expect(accounts.linkTelegramWithCode(616161, "not-a-real-code")).toBeUndefined();
+  });
+});
