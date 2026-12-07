@@ -152,6 +152,10 @@ function AppShell({
         One verified human, one seat · Self Agent ID · x402 on Celo ·{" "}
         <a href="#demo" onClick={(e) => { e.preventDefault(); onOpenDemo(); }} style={{ color: "var(--accent-deep)", fontWeight: 600 }}>
           Open demo
+        </a>{" "}
+        ·{" "}
+        <a href={TELEGRAM} target="_blank" rel="noreferrer" style={{ color: "var(--accent-deep)", fontWeight: 600 }}>
+          Telegram bot
         </a>
       </footer>
     </div>
@@ -207,6 +211,7 @@ function formatPrize(config: ApiConfig, token: string, prize: bigint): string {
 }
 
 const REPO = "https://github.com/Investorquab/Oneseat";
+const TELEGRAM = "https://t.me/oneseatbot";
 
 function Pass({ seats }: { seats: number | null }) {
   return (
@@ -296,7 +301,7 @@ function ArchitectureDiagram() {
 }
 
 function LinkingDiagram() {
-  const fans: [number, string, string][] = [[28, "Web app", "one tap"], [100, "Telegram bot", "/link <key>"], [172, "Agent", "signed request"]];
+  const fans: [number, string, string][] = [[28, "Web app", "one tap"], [100, "Telegram bot", "one tap link"], [172, "Agent", "signed request"]];
   const surface = (y: number, t: string, s: string) => (
     <g>
       <line x1="572" y1="128" x2="748" y2={y + 28} stroke="#9fd411" strokeWidth="1.6" />
@@ -332,6 +337,7 @@ function Landing({ seats, onOpenApp, onOpenDemo }: { seats: number | null; onOpe
           </div>
           <nav>
             <a href="#demo" onClick={(e) => { e.preventDefault(); onOpenDemo(); }}>Open demo</a>
+            <a href={TELEGRAM} target="_blank" rel="noreferrer">Telegram</a>
             <a href={REPO} target="_blank" rel="noreferrer">Docs</a>
             <button className="btn primary sm" onClick={onOpenApp}>Open app</button>
           </nav>
@@ -351,7 +357,7 @@ function Landing({ seats, onOpenApp, onOpenDemo }: { seats: number | null; onOpe
             <div className="cta-row">
               <button className="btn primary" onClick={onOpenApp}>Open the app →</button>
               <button className="btn ghost" onClick={onOpenDemo}>Open demo</button>
-              <button className="btn ghost" onClick={onOpenApp}>Verify with Self</button>
+              <a className="btn ghost" href={TELEGRAM} target="_blank" rel="noreferrer">Use it in Telegram</a>
             </div>
             <div className="trust">
               <span><span className="d" />Self decides who is served</span>
@@ -540,6 +546,7 @@ function Landing({ seats, onOpenApp, onOpenDemo }: { seats: number | null; onOpe
           </div>
           <div className="links">
             <a href="#demo" onClick={(e) => { e.preventDefault(); onOpenDemo(); }}>Open demo</a>
+            <a href={TELEGRAM} target="_blank" rel="noreferrer">Telegram bot</a>
             <a href={REPO} target="_blank" rel="noreferrer">GitHub</a>
             <a href="#app" onClick={(e) => { e.preventDefault(); onOpenApp(); }}>Open app</a>
             <a href="https://celoscan.io/" target="_blank" rel="noreferrer">Celoscan</a>
@@ -861,6 +868,7 @@ function Demo({ onHome, onOpenApp }: { onHome: () => void; onOpenApp: () => void
           </div>
           <nav>
             <a href="#" onClick={(e) => { e.preventDefault(); onHome(); }}>Home</a>
+            <a href={TELEGRAM} target="_blank" rel="noreferrer">Telegram</a>
             <a href={REPO} target="_blank" rel="noreferrer">Docs</a>
             <button className="btn primary sm" onClick={onOpenApp}>Open app</button>
           </nav>
@@ -1022,6 +1030,7 @@ function Demo({ onHome, onOpenApp }: { onHome: () => void; onOpenApp: () => void
           </div>
           <div className="links">
             <a href="#" onClick={(e) => { e.preventDefault(); onHome(); }}>Home</a>
+            <a href={TELEGRAM} target="_blank" rel="noreferrer">Telegram bot</a>
             <a href={REPO} target="_blank" rel="noreferrer">GitHub</a>
             <a href="https://celoscan.io/" target="_blank" rel="noreferrer">Celoscan</a>
           </div>

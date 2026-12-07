@@ -145,14 +145,17 @@ function VerifyWithSelf({ onReady }: { onReady: (key: string) => void }) {
       <div className="form">
         <h3>✅ {newKey.existing ? "Welcome back" : "You're verified"}</h3>
         <p className="small">
-          <strong>Save this account key - it is how you log in anywhere</strong> (other devices, browsers, and
-          Telegram with <code>/link &lt;key&gt;</code>). Keep it private: it is your seat. It can never move funds
-          except to your own payout address.
+          <strong>Save this account key. It is how you log in on other devices and browsers.</strong> Keep it
+          private: it is your seat. It can never move funds except to your own payout address.
         </p>
         <div className="keybox mono">{newKey.key}</div>
         <div className="row">
           <button onClick={() => copy(newKey.key)}>{copied ? "Copied" : "Copy key"}</button>
           <button className="primary" onClick={() => onReady(newKey.key)}>I saved it, continue</button>
+        </div>
+        <p className="small muted">Use Telegram too? Link it now and join group giveaways with one tap.</p>
+        <div className="row">
+          <LinkTelegramButton accountKey={newKey.key} className="" />
         </div>
       </div>
     );
@@ -187,12 +190,75 @@ function LoginWithKey({ onLogin }: { onLogin: (key: string) => void }) {
   );
 }
 
+/** The OneSeat Telegram bot. */
+export const TELEGRAM_BOT_URL = "https://t.me/oneseatbot";
+
+/**
+ * Opens Telegram already linked to this account: the backend issues a single-use code that expires in ten
+ * minutes, and the bot links the chat when it receives it. No account key is pasted into Telegram.
+ */
+export function LinkTelegramButton({
+  accountKey,
+  onOpened,
+  className = "primary",
+  label = "Link Telegram in one tap",
+}: {
+  accountKey: string;
+  onOpened?: () => void;
+  className?: string;
+  label?: string;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+
+  async function go() {
+    setErr(null);
+    setBusy(true);
+    // Open the tab now, inside the click, so popup blockers allow it; point it at Telegram once we have the link.
+    const tab = window.open("about:blank", "_blank");
+    try {
+      const { url } = await api.telegramLink(accountKey);
+      if (tab) tab.location.href = url;
+      else window.location.href = url;
+      onOpened?.();
+    } catch (e: any) {
+      tab?.close();
+      setErr(e?.message ?? "Could not create a Telegram link. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <>
+      <button className={className} onClick={go} disabled={busy}>
+        {busy ? "Opening Telegram…" : label}
+      </button>
+      {err && <p className="small warn">{err}</p>}
+    </>
+  );
+}
+
 function Profile({ config, account }: { config: ApiConfig | null; account: AccountState }) {
   const p = account.profile!;
   const key = account.accountKey!;
   const [payout, setPayout] = useState(p.payoutAddress ?? "");
   const [msg, setMsg] = useState<string | null>(null);
   const [showKey, setShowKey] = useState(false);
+  const [watchTelegram, setWatchTelegram] = useState(false);
+
+  // After opening Telegram, refresh the profile every 3s (for up to 2 minutes) until it shows as linked.
+  useEffect(() => {
+    if (!watchTelegram || p.telegramLinked) return;
+    let n = 0;
+    const t = window.setInterval(() => {
+      n++;
+      void account.refresh();
+      if (n >= 40) window.clearInterval(t);
+    }, 3000);
+    return () => window.clearInterval(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [watchTelegram, p.telegramLinked]);
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [sweeping, setSweeping] = useState(false);
@@ -283,10 +349,30 @@ function Profile({ config, account }: { config: ApiConfig | null; account: Accou
 
         <div className="form">
           <h3>Telegram</h3>
-          <p className="small muted">
-            {p.telegramLinked ? "✅ Linked." : "Not linked yet."} DM the OneSeat bot <code>/link &lt;account key&gt;</code>{" "}
-            to join group giveaways and polls with one tap.
-          </p>
+          {p.telegramLinked ? (
+            <>
+              <p className="small muted">
+                Linked. Tap Enter on any group giveaway or vote in any poll in Telegram, with no extra step.
+              </p>
+              <div className="row">
+                <a className="btn" href={TELEGRAM_BOT_URL} target="_blank" rel="noreferrer">Open the OneSeat bot</a>
+              </div>
+            </>
+          ) : (
+            <>
+              <p className="small muted">
+                Link your seat to Telegram to join group giveaways and polls with one tap. This opens the OneSeat
+                bot already linked to your account. Just press Start.
+              </p>
+              <div className="row">
+                <LinkTelegramButton accountKey={key} onOpened={() => setWatchTelegram(true)} />
+              </div>
+              {watchTelegram && <p className="small muted">Press Start in Telegram. This page updates once it is linked.</p>}
+              <p className="small muted">
+                Prefer to do it by hand? Message the bot <code>/link</code> followed by your account key.
+              </p>
+            </>
+          )}
           <button onClick={() => setShowKey((s) => !s)}>{showKey ? "Hide account key" : "Show account key"}</button>
           {showKey && <div className="keybox mono">{key}</div>}
           <button onClick={account.logout}>Log out of this browser</button>

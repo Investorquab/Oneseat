@@ -115,6 +115,9 @@ export const api = {
   login: (accountKey: string) => post<{ ok: true; account: AccountProfile }>("/api/account/login", {}, accountKey),
   setPayout: (accountKey: string, payoutAddress: string | null) =>
     post<{ ok: true; account: AccountProfile }>("/api/account/payout", { payoutAddress }, accountKey),
+  /** One-tap Telegram linking: a short-lived, single-use t.me link (the account key is never in it). */
+  telegramLink: (accountKey: string) =>
+    post<{ ok: true; url: string; expiresAt: number }>("/api/account/telegram-link", {}, accountKey),
   sweep: (accountKey: string) => post<{ ok: boolean; status: string; swept?: { token: string; amount: string; tx: string }[] }>("/api/account/sweep", {}, accountKey),
   enter: (accountKey: string, id: number, joinToken?: string) =>
     post<{ ok: boolean; reason?: string }>(`/api/giveaways/${id}/enter`, {}, accountKey, true, joinToken ? { "x-oneseat-join-token": joinToken } : undefined),
