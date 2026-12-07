@@ -65,6 +65,8 @@ export interface ProofDecision {
   status: number;
   channel: "agent" | "web";
   subject: string;
+  /** True when this human has acted through a team wallet (the team's own activity). */
+  team?: boolean;
   tx: string | null;
   reason: string | null;
   at: number;
@@ -72,6 +74,10 @@ export interface ProofDecision {
 
 export interface ProofData {
   network: string;
+  split?: {
+    humans: { team: number; independent: number };
+    x402Payments: { team: number; independent: number };
+  };
   totals: {
     humansServed: number;
     seats: number;

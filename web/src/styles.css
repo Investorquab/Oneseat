@@ -347,7 +347,7 @@ button:disabled { opacity: 0.45; cursor: not-allowed; transform: none; }
 .tl.note { color: #93cfe8; }
 
 /* Live counters */
-.counts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1rem; }
+.counts { display: grid; grid-template-columns: repeat(5, 1fr); gap: 1rem; }
 .count-card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 1.3rem 1.2rem; box-shadow: var(--shadow); }
 .count-card.ok { border-color: #c4e3bf; }
 .count-card.bad { border-color: #efc9c3; }
@@ -465,3 +465,8 @@ button:disabled { opacity: 0.45; cursor: not-allowed; transform: none; }
 }
 
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }
+
+/* team vs independent tag in the proof feed */
+.dec-sub .who { margin-left: 0.4rem; font-family: var(--sans, inherit); font-size: 0.68rem; font-weight: 600; padding: 0.05rem 0.4rem; border-radius: 999px; letter-spacing: 0.02em; }
+.dec-sub .who.team { background: rgba(0, 0, 0, 0.06); color: #555; }
+.dec-sub .who.indep { background: #e9f7c9; color: #3b5a00; }

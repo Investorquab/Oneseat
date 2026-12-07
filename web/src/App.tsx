@@ -596,7 +596,12 @@ function DecisionRow({ d }: { d: ProofDecision }) {
         {d.action}
         {d.itemId != null ? ` #${d.itemId}` : ""}
       </span>
-      <span className="dec-sub mono">{d.subject}</span>
+      <span className="dec-sub mono">
+        {d.subject}
+        {d.subject !== "unverified caller" ? (
+          <span className={`who ${d.team ? "team" : "indep"}`}>{d.team ? "team" : "independent"}</span>
+        ) : null}
+      </span>
       <span className="dec-ch">{d.channel}</span>
       {d.tx ? (
         <a className="tx" href={celoscan(d.tx)} target="_blank" rel="noreferrer">
@@ -841,6 +846,7 @@ function Demo({ onHome, onOpenApp }: { onHome: () => void; onOpenApp: () => void
   const tot = proof?.totals;
   const counters: { n: number | undefined; label: string; cls?: string }[] = [
     { n: tot?.humansServed, label: "verified humans served", cls: "ok" },
+    { n: proof?.split?.humans.independent, label: "of them independent (not the team)", cls: "ok" },
     { n: tot?.turnedAway, label: "turned away (no Self ID)", cls: "bad" },
     { n: tot?.paymentRequired, label: "x402 payments metered" },
     { n: tot?.refused, label: "refused by a rule" },
@@ -950,9 +956,17 @@ function Demo({ onHome, onOpenApp }: { onHome: () => void; onOpenApp: () => void
             ))}
           </div>
           <p className="muted small" style={{ marginTop: "1rem" }}>
-            Served and metered stay at 0 until the paid flow is run with a verified Self identity. During testing these
-            figures include the team's own verified agent and sub-wallets, which are labelled as test activity in{" "}
-            <a href={`${REPO}/blob/main/CLAIMS.md`} target="_blank" rel="noreferrer" style={{ color: "var(--accent-deep)", fontWeight: 600 }}>CLAIMS.md</a>, not counted as outside usage.
+            Each person is counted once, by their Self human nullifier. Anyone who has ever acted through a team wallet
+            is marked <strong>team</strong>, including a teammate's second agent; everyone else is{" "}
+            <strong>independent</strong>.
+            {proof?.split ? (
+              <>
+                {" "}x402 payments so far: {proof.split.x402Payments.independent} independent,{" "}
+                {proof.split.x402Payments.team} team.
+              </>
+            ) : null}{" "}
+            Wallet-by-wallet proof is in{" "}
+            <a href={`${REPO}/blob/main/CLAIMS.md`} target="_blank" rel="noreferrer" style={{ color: "var(--accent-deep)", fontWeight: 600 }}>CLAIMS.md</a>.
           </p>
         </div>
       </section>
