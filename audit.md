@@ -13,7 +13,7 @@ Landing page: **https://one1seat.vercel.app**
 | Self Agent ID registry | `0xaC3DF9ABf80d0F5c020C06B04Cced27763355944` |
 | Libraries | `@selfxyz/agent-sdk` 0.3.x, `@x402/express` 2.33.x, `@celo/attribution-tags` 0.7.x, `viem` 2.58.x, `express` 5.1.x |
 | Automated tests | contracts 29 passing (Hardhat), backend 49 passing (Vitest), web production build, CI on every push |
-| Live checks | `npm run judge`: 13/13 PASS against production |
+| Live checks | `npm run judge`: 14/14 PASS against production |
 
 ## Summary
 
@@ -57,6 +57,7 @@ The attacker: anyone on the internet who can send HTTP requests to the API and t
 
 - **Keyed on the nullifier, not the wallet.** `seats`, `accounts`, tap entries and tap votes are keyed on the Self human nullifier (`backend/src/db.ts`). On-chain, `usedNullifier[id][nullifier]` (`OneSeatGiveaway.sol`). Tests: "counts two wallets of the same person as one vote", the giveaway two-agents-one-seat test, `db.test.ts`.
 - **Second agent, same person.** Found F-1: the paywall ran before the seat check, so a second agent of the same person paid a second 0.10 USDC for a seat they already had. Fixed: `seatAlreadyHeld` returns the existing seat before the paywall with `charged: false`. Test: "a second agent of the same person gets the same seat back, before the paywall, with no second charge".
+- **Live, on mainnet, with a real second agent.** Participant C registered a second Self agent (293) with the same passport as their first (281); the Self registry returns the same nullifier for both. Agent 293's `POST /api/giveaways/3/enter` got `409 already_entered` before any payment (2026-12-07 00:34 UTC, recorded in `/api/proof`). `npm run judge` re-checks the shared nullifier.
 - **Second entry.** Found F-2: a repeat entry was asked to pay (`402`) before being refused. The settlement was cancelled, so no money moved, but the person was asked to sign a payment for nothing. Fixed: `entryAlreadyUsed` refuses with `409 already_entered` before the paywall. Test: "refuses a second entry by the same person with 409 before the paywall".
 - **Replay.** The SDK's replay cache is off (F-6) because the x402 retry re-sends the same signed request. Test "a replayed signed join yields ONE seat, not two" sends an identical signed request twice and gets one seat. The x402 payment itself is an EIP-3009 authorization and can be used once.
 - **Sybil limit.** `sybilLimit(10)` matches the registry's own cap of 10 agents per human. A lower limit would turn away a real person for running several agents. One-per-person is enforced by OneSeat, as above.

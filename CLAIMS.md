@@ -15,6 +15,7 @@ OneSeat is live on **Celo mainnet** (chain `42220`). One wallet is ours. Everyon
 | Participant A | `0x21a0ef071223947Ec9ff04EB4Bf12b87d25547D5` | [273](https://agent-api.self.xyz/api/agent/info/42220/273) | Outside, passport-verified |
 | Participant B | `0x282233178601ff27204211B22957066E0de71C38` | [278](https://agent-api.self.xyz/api/agent/info/42220/278) | Outside, passport-verified |
 | Participant C | `0xcEE8255e816CA1F9690B7833aA417f91108Ec402` | [281](https://agent-api.self.xyz/api/agent/info/42220/281) | Outside, passport-verified |
+| Participant C, second agent | `0xD568a8ad34dFef0B3F4846E8474D782C90A1f73B` | [293](https://agent-api.self.xyz/api/agent/info/42220/293) | Outside: the **same person** as 281 (same nullifier), held to one entry |
 | Participant D | `0x653Dc72987e86c0aafA7A27996d5c1C7F22Ec30e` | [287](https://agent-api.self.xyz/api/agent/info/42220/287) | Outside, passport-verified |
 | Participant E | `0x27CDa68B51B975bf56b16f013E0BcD4c112db6ab` | [288](https://agent-api.self.xyz/api/agent/info/42220/288) | Outside, passport-verified |
 | Participant F (own agent, paid over x402) | `0x0607ecdb3467757f2fe79bb9b9acc74b9b53a527` | [232](https://agent-api.self.xyz/api/agent/info/42220/232) | Outside, passport-verified |
@@ -23,15 +24,19 @@ Participants are listed by wallet only. OneSeat never receives names or passport
 
 ## Named host: Mini Kitchen
 
-[Mini Kitchen](https://x.com/minikitchen_) (`@minikitchen_` on X), an NFT community, runs OneSeat's private giveaway **#4 "VIP community drop"**: 0.20 USDT split between 3 winners, invite link only, open now, draw at block `85069597`.
+[Mini Kitchen](https://x.com/minikitchen_) (`@minikitchen_` on X) is an NFT community. **Participants A to E, the five outside people who entered giveaway #3 "Welcome raffle", are Mini Kitchen members.** Our own team agent also entered #3 and is labelled as ours. Mini Kitchen also has the private giveaway **#4 "VIP community drop"**: 0.20 USDT split between 3 winners, invite link only, open now, draw at block `85069597`.
 
 | Claim | Evidence |
 | --- | --- |
-| The giveaway exists, is funded and is open | Created 2026-12-05 11:32 UTC in [`0x33c2eb83…005b91df`](https://celoscan.io/tx/0x33c2eb836cfc3d7edfa153e60bdc8c28914fe08623c02bb83a21da45005b91df); `getGiveaway(4)` on `0xB7b375668C93510E134cd3451bA5E8a4376e3A6a` |
-| It is private | [`/api/giveaways/4`](https://oneseat-api.185-7-81-139.sslip.io/api/giveaways/4) returns `"visibility":"private"`; entry without the invite token is refused in `enterGiveaway` (`backend/src/service.ts`) |
-| Who the chain shows as host | `0x8270…7F4e`, **ours**: OneSeat created and funded it from its operator wallet on Mini Kitchen's behalf |
+| #3 has six entrants: five Mini Kitchen members and our team agent | six `Entered` events for id 3 on `0xB7b375668C93510E134cd3451bA5E8a4376e3A6a`, each with a different nullifier (tx list below) |
+| #4 exists, is funded, is private and open | created 2026-12-05 11:32 UTC in [`0x33c2eb83…005b91df`](https://celoscan.io/tx/0x33c2eb836cfc3d7edfa153e60bdc8c28914fe08623c02bb83a21da45005b91df); [`/api/giveaways/4`](https://oneseat-api.185-7-81-139.sslip.io/api/giveaways/4) returns `"visibility":"private"` |
+| Who the chain shows as host | `0x8270…7F4e`, **ours**: OneSeat created and funded #3 and #4 from its operator wallet on Mini Kitchen's behalf |
 
-More Mini Kitchen giveaways are planned and will be added here with their transactions.
+That the five entrants are Mini Kitchen members is our statement about where they came from; the chain proves they are five different verified people, not who they are. More Mini Kitchen giveaways are planned and will be added here with their transactions.
+
+## One person, two agents
+
+Participant C entered #3 with agent 281, then registered agent 293 with the same passport and tried to enter #3 again. OneSeat answered **`409 already_entered`** ("one entry per human") before any payment was asked, on 2026-12-07 at 00:34 UTC; the row `enter #3 · refused · 0xD568…f73B` is in the [live proof feed](https://one1seat.vercel.app/#demo). `getHumanNullifier(281)` and `getHumanNullifier(293)` on the Self registry return the same value, which `npm run judge` checks.
 
 ## What the outside participants did
 

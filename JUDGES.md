@@ -25,7 +25,7 @@ From a fresh clone (this script needs only Node 18+ and no install; building the
 npm run judge
 ```
 
-It runs 13 checks against the live deployment using only public URLs, Self's public API and a public Celo RPC, and exits non-zero if anything fails. Beyond the list above it verifies each x402 settlement by its USDC `Transfer` (payer, PayTo, amount), confirms our Self Agent ID **263** with `agent-api.self.xyz`, and reads the human nullifiers of the six outside participants from the Self registry to prove they are six different people. Point it elsewhere with `API_BASE`, `WEB_BASE`, `CELO_RPC` env vars.
+It runs 14 checks against the live deployment using only public URLs, Self's public API and a public Celo RPC, and exits non-zero if anything fails. Beyond the list above it verifies each x402 settlement by its USDC `Transfer` (payer, PayTo, amount), confirms our Self Agent ID **263** with `agent-api.self.xyz`, and reads the human nullifiers of the six outside participants from the Self registry to prove they are six different people, and checks that participant C's two agents (281 and 293) resolve to one person. Point it elsewhere with `API_BASE`, `WEB_BASE`, `CELO_RPC` env vars.
 
 ## The Self Agent ID requirements, one line each
 
@@ -35,7 +35,7 @@ It runs 13 checks against the live deployment using only public URLs, Self's pub
 | x402 payment through Celo's facilitator | [`0x4ee061c3…`](https://celoscan.io/tx/0x4ee061c38c2398f7c027fc784e76afffc239cab3b8f32f4cd44c1608cf93ca62) (ours), [`0x1c412ef7…`](https://celoscan.io/tx/0x1c412ef743f4125a668a0b6ba61b8c9a0502af894b769e2824b98a6830e86763) (an outside participant, Self agentId 232) |
 | Identity changes what the service does (file and line) | [`backend/src/self.ts#L42`](backend/src/self.ts#L42) `requireHuman()`, mounted before the paywall in [`backend/src/api.ts`](backend/src/api.ts) (`POST /api/join`, `POST /api/giveaways/:id/enter`); on-chain in [`contracts/contracts/SelfGated.sol#L32`](contracts/contracts/SelfGated.sol#L32) |
 | Verified agent pays, unverified agent turned away | `401` live in the open demo; `402 → 200` in the settlements above |
-| Two agents of one person share one limit | second join → same seat, `charged: false`; second entry → `409 already_entered`, both before the paywall ([`backend/test/proof.test.ts`](backend/test/proof.test.ts)) |
+| Two agents of one person share one limit | **Live on mainnet:** participant C's second agent (Self agentId 293, same nullifier as 281) was refused with `409 already_entered` before any payment ([README](README.md#one-person-two-agents-held-to-one-entry-live-on-mainnet)); `npm run judge` checks the shared nullifier. Also covered by [`backend/test/proof.test.ts`](backend/test/proof.test.ts) |
 | ERC-8004 identity | agentId **10270** (a different registry from Self's), [registration tx](https://celoscan.io/tx/0xd76dd71f2dda6bb9f640c39957680ec35b482fb2aa18f5e2fe59e1b3f23e9db3) |
 
 ## The demo video, by requirement
@@ -44,7 +44,7 @@ It runs 13 checks against the live deployment using only public URLs, Self's pub
 
 ## Who has used it
 
-**Named host: [Mini Kitchen](https://x.com/minikitchen_)** (`@minikitchen_`), an NFT community, runs the private giveaway #4 "VIP community drop" (0.20 USDT, 3 winners, invite only, live now; created in [`0x33c2eb83…`](https://celoscan.io/tx/0x33c2eb836cfc3d7edfa153e60bdc8c28914fe08623c02bb83a21da45005b91df) from our operator wallet on their behalf). Details: [README](README.md#named-host-mini-kitchen).
+**Named host: [Mini Kitchen](https://x.com/minikitchen_)** (`@minikitchen_`), an NFT community. The five outside people who entered giveaway #3 are Mini Kitchen members. Mini Kitchen also has the private giveaway #4 "VIP community drop" (0.20 USDT, 3 winners, invite only, live now; created in [`0x33c2eb83…`](https://celoscan.io/tx/0x33c2eb836cfc3d7edfa153e60bdc8c28914fe08623c02bb83a21da45005b91df) from our operator wallet on their behalf). Details: [README](README.md#named-host-mini-kitchen).
 
 Six passport-verified people outside the team (Self agentIds 232, 273, 278, 281, 287, 288), each with a different human nullifier. Five entered giveaway #3 and one paid a 0.10 USDC x402 join with their own agent. Our own wallet (`0x8270…7F4e`, agentId 263) is labelled as ours. Wallet-by-wallet proof: [`CLAIMS.md`](CLAIMS.md) and the README's [Who uses it](README.md#who-uses-it).
 

@@ -12,7 +12,7 @@ Built for the **Agents Open for Business** hackathon (Celo), **Self Agent ID: Ve
 > - **See it decide.** The [live proof page](https://one1seat.vercel.app/#demo) records how OneSeat answered every join, entry and vote (served, turned away for having no Self ID, or metered over x402) with on-chain receipts. See [`#proof-it-works`](#proof-it-works) and [`CLAIMS.md`](CLAIMS.md).
 > - **Identity changes who is served.** `requireHuman()` runs *before* the x402 paywall on `POST /api/join` and `POST /api/giveaways/:id/enter` ([`backend/src/api.ts`](backend/src/api.ts)) and [`backend/src/self.ts`](backend/src/self.ts)): no valid Self Agent ID → **401** at the door; verified but unpaid → **402**; verified and paid → a seat. The contracts re-check on-chain, so the rule holds even if the backend is bypassed.
 > - **Real x402 on Celo.** Join settles 0.10 USDC ([`0x4ee061c3…cf93ca62`](https://celoscan.io/tx/0x4ee061c38c2398f7c027fc784e76afffc239cab3b8f32f4cd44c1608cf93ca62)), entry settles 0.02 USDC ([`0x03009be3…f402945c`](https://celoscan.io/tx/0x03009be39cb824755843e3ecb5140f2c6cd04945a6a68da40a44fe25f402945c)), both move USDC from the buyer to the registered PayTo, gasless for the agent (EIP-3009 via the Celo facilitator).
-> - **Real people, verifiable.** Besides our own agent, **six different passport-verified humans** (Self agentIds 232, 273, 278, 281, 287, 288) have taken part on mainnet: five entered giveaway #3 and one paid a 0.10 USDC x402 join with their own agent ([`0x1c412ef7…6830e86763`](https://celoscan.io/tx/0x1c412ef743f4125a668a0b6ba61b8c9a0502af894b769e2824b98a6830e86763)). Each has a different Self human nullifier, which `npm run judge` checks on-chain. See [Who uses it](#who-uses-it) and [`CLAIMS.md`](CLAIMS.md).
+> - **Real people, verifiable.** Besides our own agent, **six different passport-verified humans** (Self agentIds 232, 273, 278, 281, 287, 288) have taken part on mainnet: five entered giveaway #3 and one paid a 0.10 USDC x402 join with their own agent ([`0x1c412ef7…6830e86763`](https://celoscan.io/tx/0x1c412ef743f4125a668a0b6ba61b8c9a0502af894b769e2824b98a6830e86763)). Each has a different Self human nullifier, which `npm run judge` checks on-chain. The five who entered #3 are members of [Mini Kitchen](#named-host-mini-kitchen), an NFT community, and when one of them came back with a second agent, OneSeat refused the entry with `409` ([live proof](#one-person-two-agents-held-to-one-entry-live-on-mainnet)). See [Who uses it](#who-uses-it) and [`CLAIMS.md`](CLAIMS.md).
 > - **Self Agent ID 263.** Our agent's Self record: [`agent-api.self.xyz/api/agent/info/42220/263`](https://agent-api.self.xyz/api/agent/info/42220/263) (verified, passport, `0x8270…7F4e`).
 > - **Verified identity + attribution.** ERC-8004 agent identity **agentId 10270** ([registration tx `0xd76dd71f…f23e9db3`](https://celoscan.io/tx/0xd76dd71f2dda6bb9f640c39957680ec35b482fb2aa18f5e2fe59e1b3f23e9db3)); every OneSeat transaction carries the ERC-8021 attribution tag **`celo_f5886810da35`**.
 
@@ -169,22 +169,33 @@ During the hackathon, **six people outside the team**, each passport-verified wi
 
 ### Named host: Mini Kitchen
 
-**[Mini Kitchen](https://x.com/minikitchen_)** (`@minikitchen_` on X) is an NFT community and OneSeat's first named host. Their members are exactly who giveaways get farmed from: a free drop to a community draws far more wallets than members. Mini Kitchen runs a **private** OneSeat giveaway, so only people with the invite link can enter, and each verified person gets one entry however many wallets they hold.
+**[Mini Kitchen](https://x.com/minikitchen_)** (`@minikitchen_` on X) is an NFT community and OneSeat's first named host. Their members are exactly who giveaways get farmed from: a free drop to a community draws far more wallets than members. With OneSeat, each verified person gets one entry however many wallets or agents they hold.
 
-| | |
-| --- | --- |
-| Giveaway | **#4 "VIP community drop"**, private (invite link only) |
-| Prize | 0.20 USDT, split between 3 winners |
-| Status | open, live now; draw at block `85069597`, winners chosen from that future block hash |
-| Created | 2026-12-05 11:32 UTC, tx [`0x33c2eb83…005b91df`](https://celoscan.io/tx/0x33c2eb836cfc3d7edfa153e60bdc8c28914fe08623c02bb83a21da45005b91df) (carries the attribution tag) |
-| Check it | [`/api/giveaways/4`](https://oneseat-api.185-7-81-139.sslip.io/api/giveaways/4) shows `"visibility":"private"`; `getGiveaway(4)` on [`OneSeatGiveaway`](https://celoscan.io/address/0xB7b375668C93510E134cd3451bA5E8a4376e3A6a) shows the prize, winner count and draw block |
-| What it saves them | no wallet screening, no captcha, no form collecting personal data, and no prize lost to one person with fifty wallets |
+| | Giveaway #3 "Welcome raffle" | Giveaway #4 "VIP community drop" |
+| --- | --- | --- |
+| Who entered | **five Mini Kitchen members** (the five wallets above that entered #3), plus our own team agent, labelled as ours | private: invite link only, open now |
+| Prize | 0.20 USDT, 1 winner | 0.20 USDT, split between 3 winners |
+| Draw | block `85069569`, from that future block hash | block `85069597`, from that future block hash |
+| Created | [`0x729a7bc6…`](https://celoscan.io/tx/0x729a7bc69bffe701e74d737443d463c7c507b9daced5967b7c83b75574ae7b6e) | [`0x33c2eb83…`](https://celoscan.io/tx/0x33c2eb836cfc3d7edfa153e60bdc8c28914fe08623c02bb83a21da45005b91df) |
+| Check it | six `Entered` events on [`OneSeatGiveaway`](https://celoscan.io/address/0xB7b375668C93510E134cd3451bA5E8a4376e3A6a), each with a different nullifier; [`/api/giveaways/3/proof`](https://oneseat-api.185-7-81-139.sslip.io/api/giveaways/3/proof) | [`/api/giveaways/4`](https://oneseat-api.185-7-81-139.sslip.io/api/giveaways/4) shows `"visibility":"private"` |
 
-OneSeat set this giveaway up and funded the prize from its own operator wallet on Mini Kitchen's behalf, so the chain shows the host as `0x8270…7F4e`, which is ours. Entering a private giveaway without the invite token is refused in the backend (`enterGiveaway` in `backend/src/service.ts`), not just hidden in the app. Mini Kitchen plans more giveaways; each one will be listed here with its transaction.
+**What it saves them:** no wallet screening, no captcha, no form collecting personal data, and no prize lost to one person with fifty wallets.
+
+Both giveaways were set up and funded from OneSeat's operator wallet on Mini Kitchen's behalf, so the chain shows the host as `0x8270…7F4e`, which is ours. Entering a private giveaway without the invite token is refused in the backend (`enterGiveaway` in `backend/src/service.ts`), not just hidden in the app. Mini Kitchen plans more giveaways; each one will be listed here with its transaction.
+
+### One person, two agents: held to one entry, live on mainnet
+
+Participant C, a Mini Kitchen member, entered giveaway #3 with Self agent **281** (`0xcEE8…c402`). On 7 December C registered a second agent, **293** (`0xD568a8ad34dFef0B3F4846E8474D782C90A1f73B`), with the same passport, and that agent tried to enter #3 again.
+
+| Step | Result | Proof |
+| --- | --- | --- |
+| Same person? | yes: agents 281 and 293 return the **same** human nullifier from the Self registry | `getHumanNullifier(281)` = `getHumanNullifier(293)` on `0xaC3DF9ABf80d0F5c020C06B04Cced27763355944`; [agent 293 on Self](https://agent-api.self.xyz/api/agent/info/42220/293) |
+| Second entry | **`409 already_entered`, "one entry per human"**, refused before any payment was asked | the `enter #3 · refused · 0xD568…f73B` row in the [live proof feed](https://one1seat.vercel.app/#demo), 2026-12-07 00:34 UTC |
+| Re-check it | `npm run judge` reads both nullifiers and fails unless they match | [`scripts/judge.mjs`](scripts/judge.mjs) |
 
 - **Different people, not different wallets.** Every row has a different Self human nullifier, and so does our own agent. The giveaway contract records each entrant's nullifier in its `Entered` event, and `npm run judge` reads all seven from the Self registry and fails if any two match.
 - **What it saves a host.** Without OneSeat, a host who wants one entry per person checks wallets by hand or accepts the farms. With it, the check is a passport scan the entrant does once, and the host does nothing.
-- **What is still ours.** Giveaways #3 and #4 were created from our operator wallet, and the five web entries went on-chain in our operator's `commitEntrants` calls (the contract still checks every entrant against the Self registry). The web path is free for people; only participant F paid over x402.
+- **What is still ours.** Giveaways #3 and #4 were created from our operator wallet, our team agent also entered #3, and the five web entries went on-chain in our operator's `commitEntrants` calls (the contract still checks every entrant against the Self registry). The web path is free for people; only participant F paid over x402.
 
 ## One human, one seat
 
@@ -236,7 +247,7 @@ Winners come from a **future** block hash, with the entrant set fixed before tha
 | **Agent registered with Self Agent ID on Celo mainnet** | Self agentId **263**, check: [`GET agent-api.self.xyz/api/agent/info/42220/263`](https://agent-api.self.xyz/api/agent/info/42220/263) (verified, passport, `0x8270…7F4e`). Identity is checked by `requireHuman()` → `verifier.auth()` ([`backend/src/self.ts#L42`](backend/src/self.ts#L42)). |
 | **≥1 x402 payment through Celo's facilitator** | Join 0.10 USDC [`0x4ee061c3…cf93ca62`](https://celoscan.io/tx/0x4ee061c38c2398f7c027fc784e76afffc239cab3b8f32f4cd44c1608cf93ca62), entry 0.02 USDC [`0x03009be3…f402945c`](https://celoscan.io/tx/0x03009be39cb824755843e3ecb5140f2c6cd04945a6a68da40a44fe25f402945c) via [`backend/src/x402.ts`](backend/src/x402.ts) (facilitator `api.x402.celo.org`). |
 | **Identity changes what the product does** (file+line) | `requireHuman()` gates `POST /api/join` and `POST /api/giveaways/:id/enter` *before* the paywall ([`backend/src/api.ts`](backend/src/api.ts)); the contracts re-check the human on-chain. |
-| **Demo: verified agent paying + unverified turned away; two agents from one person share one limit** | `pnpm agent join` with / without a Self ID (401 vs seat). A second agent under the same passport gets the same seat back without a second charge, and a second entry gets `409` ([`backend/src/api.ts`](backend/src/api.ts) `seatAlreadyHeld`, `entryAlreadyUsed`; tests in [`backend/test/proof.test.ts`](backend/test/proof.test.ts)). |
+| **Demo: verified agent paying + unverified turned away; two agents from one person share one limit** | `pnpm agent join` with / without a Self ID (401 vs seat). Live on mainnet: participant C's second agent (Self agentId 293, same nullifier as 281) was refused with `409 already_entered` before any payment ([proof](#one-person-two-agents-held-to-one-entry-live-on-mainnet)). A second agent under the same passport also gets the same seat back without a second charge, and a second entry gets `409` ([`backend/src/api.ts`](backend/src/api.ts) `seatAlreadyHeld`, `entryAlreadyUsed`; tests in [`backend/test/proof.test.ts`](backend/test/proof.test.ts)). |
 | **ERC-8004 identity** | agentId **10270** in registry `0x8004A169FB4a3325136EB29fA0ceB6D2e539a432`, tokenURI [`/agent.json`](https://one1seat.vercel.app/agent.json), [registration tx `0xd76dd71f…`](https://celoscan.io/tx/0xd76dd71f2dda6bb9f640c39957680ec35b482fb2aa18f5e2fe59e1b3f23e9db3). |
 | **ERC-8021 attribution tag on counted txns** | Tag **`celo_f5886810da35`** applied via `@celo/attribution-tags` ([`backend/src/attribution.ts`](backend/src/attribution.ts), used by [`backend/src/chain.ts`](backend/src/chain.ts)) on every operator write. |
 | **Celo mainnet; built during the event; public repo** | This repo. Mainnet config in [`backend/.env.example`](backend/.env.example); addresses below. |
